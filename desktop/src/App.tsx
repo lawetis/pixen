@@ -13,7 +13,6 @@ import {
   Clock3,
   Layers3,
   Cpu,
-  LoaderCircle,
   RefreshCw,
 } from "lucide-react";
 import { Toaster, toast } from "sonner";
@@ -31,38 +30,28 @@ import {
   type Doc,
   type Status,
   native,
-  message,
   reset,
   screenshot,
 } from "./lib/api";
 import { Workbook } from "./Workbook";
 import { HistoryPage, SettingsPage } from "./Pages";
 
-const pages = [
-  ["工作台", PanelsTopLeft],
-  ["历史记录", History],
-  ["设置", Settings2],
-] as const;
+import { useLanguage, type MessageKey } from "./lib/language";
+import { errorKey, ServiceError } from "./lib/feedback";
 type Active = { doc: Doc; url: string; cached: boolean };
-const shortcuts = [
-  ["导入图片", "Ctrl + O"],
-  ["粘贴图片", "Ctrl + V"],
-  ["截图", "Ctrl + Shift + X"],
-  ["取消解析 / 取消框选", "Esc"],
-  ["快捷键帮助", "?"],
-];
 function WindowControls() {
+  const { t } = useLanguage();
   if (!native) return null;
   const win = getCurrentWindow();
   return (
     <div className="window-controls">
-      <button title="最小化" onClick={() => win.minimize()}>
+      <button title={t.minimize} onClick={() => win.minimize()}>
         <Minus />
       </button>
-      <button title="最大化 / 还原" onClick={() => win.toggleMaximize()}>
+      <button title={t.maximize} onClick={() => win.toggleMaximize()}>
         <Square size={13} />
       </button>
-      <button title="关闭" onClick={() => win.close()}>
+      <button title={t.close} onClick={() => win.close()}>
         <X />
       </button>
     </div>
@@ -70,25 +59,39 @@ function WindowControls() {
 }
 
 export default function App() {
+  const { t } = useLanguage();
+  const pages = [
+    [t.workspace, PanelsTopLeft],
+    [t.history, History],
+    [t.settings, Settings2],
+  ] as const;
+  const shortcuts = [
+    [t.importImage, "Ctrl + O"],
+    [t.pasteImage, "Ctrl + V"],
+    [t.capture, "Ctrl + Shift + X"],
+    [t.escapeHint, "Esc"],
+    [t.showHelp, "?"],
+  ];
   const [page, setPage] = useState(0),
     [help, setHelp] = useState(false),
     [drag, setDrag] = useState(false);
   const [active, setActive] = useState<Active>(),
     [job, setJob] = useState(""),
     [status, setStatus] = useState<Status>(),
-    [failure, setFailure] = useState("");
+    [failureKey, setFailure] = useState<MessageKey>();
+  const failure = failureKey ? t[failureKey] : "";
   const [tokens, setTokens] = useState<number>();
   const input = useRef<HTMLInputElement>(null),
     flight = useRef("");
-  const [error, setError] = useState("");
+  const [error, setError] = useState<MessageKey>();
   async function check() {
     reset();
-    setFailure("");
+    setFailure(undefined);
     try {
       setStatus(await api<Status>("/status"));
     } catch (e) {
       setStatus(undefined);
-      setFailure(message(e));
+      setFailure(errorKey(e));
     }
   }
   useEffect(() => {
@@ -107,24 +110,24 @@ export default function App() {
     flight.current = "";
     setJob("");
     api("/jobs/" + id, "DELETE").catch(() => {});
-    toast("已取消解析");
+    toast(t.cancelled);
   }
   function clear() {
     setActive(undefined);
     setTokens(undefined);
-    setError("");
+    setError(undefined);
   }
   async function openImage(file: Blob | string, name?: string) {
     if (flight.current) return;
     if (!status?.cpu_ready) {
-      toast.error(failure || "请等待 CPU 引擎就绪，或在设置中检查环境");
+      toast.error(failure || t.notReady);
       return;
     }
     const id = crypto.randomUUID();
     flight.current = id;
     setJob(id);
     setPage(0);
-    setError("");
+    setError(undefined);
     try {
       let blob: Blob,
         doc: Doc,
@@ -135,14 +138,10 @@ export default function App() {
           picture("/image/" + file),
         ]);
       } else {
-        if (file.size > 25 * 1024 ** 2)
-          throw Error("图片超过 25 MiB，请先压缩或裁剪");
+        if (file.size > 25 * 1024 ** 2) throw new ServiceError("tooLarge");
         blob = file;
         const result = await api<{ document: Doc; cached: boolean }>(
-          "/import/" +
-            id +
-            "?name=" +
-            encodeURIComponent(name || "粘贴图片.png"),
+          "/import/" + id + "?name=" + encodeURIComponent(name || t.pasteFile),
           "POST",
           file,
         );
@@ -158,7 +157,7 @@ export default function App() {
         });
       }
     } catch (e) {
-      if (flight.current === id) setError(message(e));
+      if (flight.current === id) setError(errorKey(e));
     } finally {
       if (flight.current === id) {
         flight.current = "";
@@ -169,12 +168,10 @@ export default function App() {
   async function capture() {
     if (!status || flight.current) return;
     try {
-      await openImage(await screenshot(), "屏幕截图.png");
+      await openImage(await screenshot(), t.captureFile);
     } catch (e) {
       if (!(e instanceof DOMException && e.name === "NotAllowedError"))
-        toast.error(
-          "截图失败，请检查屏幕录制权限或使用 Win + Shift + S 后粘贴",
-        );
+        toast.error(t.captureError);
     }
   }
   async function paste() {
@@ -183,9 +180,9 @@ export default function App() {
         const mime = clip.types.find((t) => t.startsWith("image/"));
         if (mime) return openImage(await clip.getType(mime));
       }
-      toast("剪贴板里没有图片");
+      toast(t.noClipboard);
     } catch {
-      toast.error("无法读取剪贴板，请授权或按 Ctrl + V 粘贴");
+      toast.error(t.pasteError);
     }
   }
   useEffect(() => {
@@ -214,7 +211,7 @@ export default function App() {
       const f = e.clipboardData?.files[0];
       if (f?.type.startsWith("image/")) {
         e.preventDefault();
-        void openImage(f, "粘贴图片.png");
+        void openImage(f, t.pasteFile);
       }
     }
     document.addEventListener("keydown", key);
@@ -226,7 +223,7 @@ export default function App() {
             if (e.payload) {
               cancel();
               setStatus(undefined);
-              setFailure("服务已暂停，请从系统托盘恢复");
+              setFailure("paused");
             } else void check();
           }),
         ]
@@ -236,7 +233,7 @@ export default function App() {
       document.removeEventListener("paste", pasted);
       events.forEach((p) => p.then((unlisten) => unlisten()));
     };
-  }, [status, failure]);
+  }, [status, failure, t]);
   const loaded = !!status?.cpu_ready;
   return (
     <div
@@ -275,24 +272,24 @@ export default function App() {
         <div className="spacer" data-tauri-drag-region />
         <button
           className="health"
-          title={failure || "查看环境与设置"}
+          title={failure || t.checkSettings}
           onClick={() => setPage(2)}
         >
           <i className={loaded ? "online" : ""} />
           {loaded
-            ? "本地引擎就绪"
+            ? t.ready
             : failure
-              ? "连接失败"
+              ? t.offline
               : status
-                ? "缺少 CPU 模型"
-                : "加载引擎中"}
+                ? t.missing
+                : t.loading}
         </button>
         <Button
           size="icon-sm"
           variant="ghost"
           className="keys"
-          aria-label="键盘快捷键"
-          title="键盘快捷键 (?)"
+          aria-label={t.shortcuts}
+          title={t.shortcuts + " (?)"}
           onClick={() => setHelp(true)}
         >
           <Keyboard />
@@ -315,7 +312,7 @@ export default function App() {
           {failure}
           <Button size="sm" variant="outline" onClick={check}>
             <RefreshCw />
-            重试
+            {t.retry}
           </Button>
         </div>
       )}
@@ -329,8 +326,8 @@ export default function App() {
           loading={!!job}
           cancel={cancel}
           clear={clear}
-          error={error}
-          dismiss={() => setError("")}
+          error={error ? t[error] : ""}
+          dismiss={() => setError(undefined)}
           choose={() => input.current?.click()}
           paste={paste}
           capture={capture}
@@ -348,19 +345,7 @@ export default function App() {
           onBack={() => setPage(0)}
         />
       )}
-      {page === 2 &&
-        (status ? (
-          <SettingsPage status={status} update={setStatus} />
-        ) : (
-          <main className="center flex-1">
-            {failure || (
-              <>
-                <LoaderCircle className="animate-spin" />
-                正在加载本地引擎…
-              </>
-            )}
-          </main>
-        ))}
+      {page === 2 && <SettingsPage status={status} update={setStatus} />}
       <footer className="statusline">
         <span>
           <Cpu />
@@ -374,23 +359,21 @@ export default function App() {
         <em />
         <span>
           <Layers3 />
-          {tokens === undefined ? "—" : "≈ " + tokens} Tokens
+          {tokens === undefined ? "—" : "≈ " + tokens} {t.tokens}
         </span>
-        {active?.cached && <span>缓存命中</span>}
+        {active?.cached && <span>{t.cacheHit}</span>}
         <div className="spacer" />
         <span>
           <ShieldCheck />
-          本地处理，图片不上传
+          {t.localOnly}
         </span>
       </footer>
-      {drag && <div className="drop">松开以导入图片</div>}
+      {drag && <div className="drop">{t.release}</div>}
       <Dialog open={help} onOpenChange={setHelp}>
-        <DialogContent className="max-w-sm">
+        <DialogContent className="max-w-sm" closeLabel={t.close}>
           <DialogHeader>
-            <DialogTitle>键盘快捷键</DialogTitle>
-            <DialogDescription>
-              在工作台中快速导入和处理图片。
-            </DialogDescription>
+            <DialogTitle>{t.shortcuts}</DialogTitle>
+            <DialogDescription>{t.shortcutHelp}</DialogDescription>
           </DialogHeader>
           {shortcuts.map(([text, key]) => (
             <div className="row" key={key}>
@@ -400,7 +383,13 @@ export default function App() {
           ))}
         </DialogContent>
       </Dialog>
-      <Toaster position="bottom-center" richColors closeButton />
+      <Toaster
+        position="bottom-center"
+        richColors
+        closeButton
+        toastOptions={{ closeButtonAriaLabel: t.close }}
+        containerAriaLabel={t.notifications}
+      />
     </div>
   );
 }

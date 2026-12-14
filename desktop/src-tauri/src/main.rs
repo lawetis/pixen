@@ -32,9 +32,9 @@ impl Service {
 
 #[tauri::command]
 async fn connection(state: State<'_, Mutex<Service>>) -> Result<serde_json::Value, String> {
-    let mut service = state.lock().map_err(|_| "服务不可用")?;
+    let mut service = state.lock().map_err(|_| "SERVICE_FAILED")?;
     if service.paused {
-        return Err("本地服务已暂停，请从托盘恢复".into());
+        return Err("SERVICE_PAUSED".into());
     }
     if let Some((child, data)) = &mut service.process {
         if matches!(child.try_wait(), Ok(None)) {
@@ -75,13 +75,12 @@ async fn connection(state: State<'_, Mutex<Service>>) -> Result<serde_json::Valu
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
-        .map_err(|_| "无法启动 Python，请设置 PIXEN_PYTHON")?;
+        .map_err(|_| "PYTHON_START_FAILED")?;
     let mut line = String::new();
     BufReader::new(child.stdout.take().unwrap())
         .read_line(&mut line)
         .map_err(|e| e.to_string())?;
-    let data: serde_json::Value = serde_json::from_str(&line)
-        .map_err(|_| "未能加载 Pixen Core，请执行 uv sync --extra cpu")?;
+    let data: serde_json::Value = serde_json::from_str(&line).map_err(|_| "CORE_FAILED")?;
     service.process = Some((child, data.clone()));
     Ok(data)
 }
@@ -94,10 +93,54 @@ fn open(app: &AppHandle) {
     }
 }
 
+// The native tray and the webview share the same offline dictionaries.
+fn tray_text(locale: &str) -> std::collections::HashMap<String, String> {
+    let json = match locale {
+        "zh-CN" => include_str!("../../src/locales/zh-CN.json"),
+        "ja" => include_str!("../../src/locales/ja.json"),
+        _ => include_str!("../../src/locales/en.json"),
+    };
+    serde_json::from_str(json).expect("invalid Pixen locale")
+}
+
+struct TrayItems {
+    text: std::collections::HashMap<String, String>,
+    open: MenuItem<tauri::Wry>,
+    capture: MenuItem<tauri::Wry>,
+    pause: MenuItem<tauri::Wry>,
+    quit: MenuItem<tauri::Wry>,
+}
+
+impl TrayItems {
+    fn set_paused(&self, paused: bool) -> tauri::Result<()> {
+        self.capture.set_enabled(!paused)?;
+        self.pause
+            .set_text(&self.text[if paused { "trayResume" } else { "trayPause" }])
+    }
+
+    fn translate(&mut self, locale: &str) -> tauri::Result<()> {
+        self.text = tray_text(locale);
+        self.open.set_text(&self.text["trayOpen"])?;
+        self.capture.set_text(&self.text["trayCapture"])?;
+        self.quit.set_text(&self.text["trayQuit"])?;
+        self.set_paused(!self.capture.is_enabled()?)
+    }
+}
+
+// Language changes must not wait for the Python process to finish starting.
+#[tauri::command]
+fn set_language(locale: String, items: State<'_, Mutex<TrayItems>>) -> Result<(), String> {
+    items
+        .lock()
+        .map_err(|_| "TRAY_FAILED")?
+        .translate(&locale)
+        .map_err(|e| e.to_string())
+}
+
 fn main() {
     let app = tauri::Builder::default()
         .manage(Mutex::new(Service::default()))
-        .invoke_handler(tauri::generate_handler![connection])
+        .invoke_handler(tauri::generate_handler![connection, set_language])
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, _, event| {
@@ -109,11 +152,20 @@ fn main() {
         )
         .setup(|app| {
             let _ = app.global_shortcut().register("CommandOrControl+Shift+X");
-            let show = MenuItem::with_id(app, "open", "打开 Pixen", true, None::<&str>)?;
-            let capture = MenuItem::with_id(app, "capture", "截图并导入", true, None::<&str>)?;
-            let pause = MenuItem::with_id(app, "pause", "暂停本地服务", true, None::<&str>)?;
-            let quit = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
+            let text = tray_text("en");
+            let show = MenuItem::with_id(app, "open", &text["trayOpen"], true, None::<&str>)?;
+            let capture =
+                MenuItem::with_id(app, "capture", &text["trayCapture"], true, None::<&str>)?;
+            let pause = MenuItem::with_id(app, "pause", &text["trayPause"], true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", &text["trayQuit"], true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show, &capture, &pause, &quit])?;
+            app.manage(Mutex::new(TrayItems {
+                text,
+                open: show,
+                capture,
+                pause,
+                quit,
+            }));
             TrayIconBuilder::new()
                 .icon(app.default_window_icon().unwrap().clone())
                 .tooltip("Pixen")
@@ -143,12 +195,9 @@ fn main() {
                         if current.paused {
                             current.stop();
                         }
-                        let _ = pause.set_text(if current.paused {
-                            "恢复本地服务"
-                        } else {
-                            "暂停本地服务"
-                        });
-                        let _ = capture.set_enabled(!current.paused);
+                        if let Ok(items) = app.state::<Mutex<TrayItems>>().lock() {
+                            let _ = items.set_paused(current.paused);
+                        }
                         let _ = app.emit("paused", current.paused);
                     }
                     "quit" => app.exit(0),
@@ -164,4 +213,25 @@ fn main() {
             handle.state::<Mutex<Service>>().lock().unwrap().stop();
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn tray_follows_locale() {
+        for (locale, open) in [
+            ("en", "Open Pixen"),
+            ("zh-CN", "打开 Pixen"),
+            ("ja", "Pixen を開く"),
+            ("invalid", "Open Pixen"),
+        ] {
+            let text = tray_text(locale);
+            assert_eq!(text["trayOpen"], open);
+            for key in ["trayQuit", "trayPause", "trayResume", "trayCapture"] {
+                assert!(!text[key].is_empty());
+            }
+            assert_ne!(text["trayPause"], text["trayResume"]);
+        }
+    }
 }

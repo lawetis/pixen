@@ -2,6 +2,10 @@ import { test, expect } from "@playwright/test";
 
 test("validation, settings, cache and partial success", async ({ page }) => {
   await page.goto("/");
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: "Language: English" }).click();
+  await page.getByRole("menuitemradio", { name: "简体中文" }).click();
+  await page.getByRole("button", { name: "工作台", exact: true }).click();
   await expect(page.getByText("本地引擎就绪")).toBeVisible();
   await page.setViewportSize({ width: 980, height: 660 });
   const file = page.locator('input[type="file"]');

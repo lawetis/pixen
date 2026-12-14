@@ -1,6 +1,6 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { toast } from "sonner";
+import { ServiceError, serviceError } from "./feedback";
 
 export type Box = [number, number, number, number];
 export type Region = {
@@ -45,13 +45,6 @@ export type Status = {
   command: string;
   cache: string;
 };
-export const labels: Record<string, string> = {
-  terminal: "终端",
-  code: "代码",
-  ui: "界面",
-  document: "文档",
-  unknown: "未分类",
-};
 export const native = isTauri();
 type Connection = { url: string; token: string };
 let ready: Promise<Connection> | undefined;
@@ -61,7 +54,7 @@ export const reset = () => {
 async function connect(): Promise<Connection> {
   if (native) return invoke("connection");
   const r = await fetch("/__pixen", { headers: { "X-Pixen-UI": "1" } });
-  if (!r.ok) throw Error("无法启动本地引擎，请检查 Python 环境");
+  if (!r.ok) throw new ServiceError("serviceFailed");
   return r.json();
 }
 async function request(
@@ -83,7 +76,7 @@ async function request(
   });
   if (!res.ok) {
     const e = await res.json().catch(() => ({}));
-    throw Error(e.message || e.detail?.[0]?.msg || "本地服务异常，请重试");
+    throw serviceError(e);
   }
   return res;
 }
@@ -97,16 +90,6 @@ export async function api<T>(
 }
 export const picture = async (path: string, method = "GET") =>
   (await request(path, method)).blob();
-export const message = (e: unknown) =>
-  e instanceof Error ? e.message : String(e);
-export async function copy(value: string) {
-  try {
-    await navigator.clipboard.writeText(value);
-    toast.success("已复制到剪贴板");
-  } catch {
-    toast.error("无法写入剪贴板，请检查系统权限");
-  }
-}
 export async function screenshot(): Promise<Blob> {
   if (native) {
     const w = getCurrentWindow();
@@ -129,7 +112,9 @@ export async function screenshot(): Promise<Blob> {
     canvas.height = player.videoHeight;
     canvas.getContext("2d")!.drawImage(player, 0, 0);
     return await new Promise<Blob>((resolve, reject) =>
-      canvas.toBlob((b) => (b ? resolve(b) : reject(Error("截图失败")))),
+      canvas.toBlob((b) =>
+        b ? resolve(b) : reject(new ServiceError("captureError")),
+      ),
     );
   } finally {
     stream.getTracks().forEach((t) => t.stop());

@@ -41,15 +41,9 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Artwork, ScanArt } from "./Artwork";
 import { Viewer, type Selection } from "./Viewer";
-import {
-  api,
-  type Doc,
-  type Settings,
-  type Output,
-  copy,
-  labels,
-  message,
-} from "./lib/api";
+import { api, type Doc, type Settings, type Output } from "./lib/api";
+import { useLanguage, type MessageKey } from "./lib/language";
+import { errorKey, preview, notice } from "./lib/feedback";
 
 type Props = {
   active?: { url: string; doc: Doc };
@@ -65,24 +59,6 @@ type Props = {
   open: (b: Blob, name: string) => void;
   setTokens: (t?: number) => void;
 };
-const samples = [
-  ["terminal", "终端日志"],
-  ["dashboard", "网页界面"],
-  ["code", "代码片段"],
-];
-const tabs = [
-  ["summary", "摘要", FileText],
-  ["text", "文本", TextAlignStart],
-  ["regions", "区域", ScanLine],
-  ["json", "JSON", Braces],
-] as const;
-const hints: Record<string, string> = {
-  summary: "导入图片后，这里将显示解析结果",
-  text: "导入图片后，查看按阅读顺序排列的原文",
-  regions: "导入图片后，查看文字坐标和识别分数",
-  json: "导入图片后，查看完整的结构化数据",
-};
-
 export function Workbook({
   active,
   loading,
@@ -97,12 +73,31 @@ export function Workbook({
   setTokens,
   config,
 }: Props) {
+  const { t, copy, kind, regionCount } = useLanguage();
+  const samples = [
+    ["terminal", t.sampleTerminal],
+    ["dashboard", t.sampleDashboard],
+    ["code", t.sampleCode],
+  ];
+  const tabs = [
+    ["summary", t.summary, FileText],
+    ["text", t.text, TextAlignStart],
+    ["regions", t.regions, ScanLine],
+    ["json", "JSON", Braces],
+  ] as const;
+  const hints: Record<string, string> = {
+    summary: t.summaryHint,
+    text: t.textHint,
+    regions: t.regionsHint,
+    json: t.jsonHint,
+  };
   const doc = active?.doc;
   const [tab, setTab] = useState("summary"),
     [budget, setBudget] = useState("500"),
     [mode, setMode] = useState("compact");
   const [out, setOut] = useState<Output>(),
-    [queryError, setQueryError] = useState("");
+    [queryError, setQueryError] = useState<MessageKey>();
+  const markdown = preview(out?.markdown ?? "", t, !!config?.mask);
   const [selected, setSelect] = useState<Selection>(),
     [hover, onHover] = useState("");
   const [input, setInput] = useState(""),
@@ -115,7 +110,14 @@ export function Workbook({
   }
   useEffect(() => {
     function key(e: KeyboardEvent) {
-      if (e.key === "Escape") select();
+      if (
+        !e.defaultPrevented &&
+        e.key === "Escape" &&
+        !document.querySelector(
+          '[role="menu"], [role="dialog"], [role="alertdialog"]',
+        )
+      )
+        select();
     }
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
@@ -125,7 +127,7 @@ export function Workbook({
     const controller = new AbortController();
     setOut(undefined);
     setTokens();
-    setQueryError("");
+    setQueryError(undefined);
     api<Output>(
       "/context/" + doc.image_id,
       "POST",
@@ -145,7 +147,7 @@ export function Workbook({
         setTokens(r.estimated_tokens);
       })
       .catch((e) => {
-        if (!controller.signal.aborted) setQueryError(message(e));
+        if (!controller.signal.aborted) setQueryError(errorKey(e));
       });
     return () => controller.abort();
   }, [doc, question, budget, mode, selected, config]);
@@ -155,7 +157,7 @@ export function Workbook({
       if (!resp.ok) throw Error();
       open(await resp.blob(), key + ".png");
     } catch {
-      toast.error("无法载入示例");
+      toast.error(t.sampleError);
     }
   }
   return (
@@ -164,32 +166,32 @@ export function Workbook({
         <div className="panel-head">
           <h2>
             <ImageIcon />
-            图像输入
+            {t.source}
           </h2>
           <div className="spacer" />
           {doc && (
             <Button size="sm" variant="outline" onClick={choose}>
               <Upload />
-              导入
+              {t.import}
             </Button>
           )}
           <Button
             size="sm"
             variant="outline"
             onClick={capture}
-            title="截图 (Ctrl + Shift + X)"
+            title={t.capture + " (Ctrl + Shift + X)"}
           >
             <Scan />
-            截图
+            {t.capture}
           </Button>
           <Button
             size="sm"
             variant="outline"
             onClick={paste}
-            title="粘贴 (Ctrl + V)"
+            title={t.paste + " (Ctrl + V)"}
           >
             <Clipboard />
-            粘贴
+            {t.paste}
           </Button>
         </div>
         <div className="canvas">
@@ -205,20 +207,21 @@ export function Workbook({
           ) : (
             <div className="center uploader">
               <Artwork />
-              <h1>拖放图片到这里</h1>
-              <p>支持 PNG、JPG、WebP，最大 25 MiB</p>
+              <h1>{t.dropHere}</h1>
+              <p>{t.formats}</p>
               <Button className="import" onClick={choose}>
                 <Upload />
-                导入图片<kbd>Ctrl O</kbd>
+                {t.importImage}
+                <kbd>Ctrl O</kbd>
               </Button>
             </div>
           )}
           {loading && (
             <div className="center loading">
               <LoaderCircle className="animate-spin" />
-              <h3>正在本地解析…</h3>
+              <h3>{t.analyzing}</h3>
               <Button variant="outline" size="sm" onClick={cancel}>
-                取消解析
+                {t.cancelAnalysis}
               </Button>
             </div>
           )}
@@ -228,11 +231,11 @@ export function Workbook({
               <h3>{error}</h3>
               <div className="flex gap-2">
                 <Button size="sm" variant="outline" onClick={dismiss}>
-                  关闭
+                  {t.close}
                 </Button>
                 <Button size="sm" onClick={choose}>
                   <RefreshCcw />
-                  重新导入
+                  {t.tryAgain}
                 </Button>
               </div>
             </div>
@@ -249,14 +252,14 @@ export function Workbook({
                 variant="ghost"
                 size="icon-sm"
                 onClick={clear}
-                title="移出工作台"
+                title={t.removeImage}
               >
                 <X />
               </Button>
             </>
           ) : (
             <>
-              <span>试用示例</span>
+              <span>{t.samples}</span>
               {samples.map(([key, label]) => (
                 <button
                   className="sample"
@@ -275,18 +278,18 @@ export function Workbook({
         <div className="panel-head">
           <h2>
             <ScanText />
-            视觉上下文
+            {t.context}
           </h2>
           <div className="spacer" />
           <Select value={budget} onValueChange={setBudget}>
-            <SelectTrigger size="sm" aria-label="Token 预算">
+            <SelectTrigger size="sm" aria-label={t.budget}>
               <Coins />
               <SelectValue />
             </SelectTrigger>
             <SelectContent position="popper">
               {[128, 250, 500, 1000, 2000, 4000].map((n) => (
                 <SelectItem key={n} value={String(n)}>
-                  {n} Tokens
+                  {n} {t.tokens}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -306,12 +309,12 @@ export function Workbook({
           {loading ? (
             <div className="center waiting">
               <LoaderCircle className="animate-spin" />
-              <h3>正在提取视觉上下文</h3>
+              <h3>{t.extracting}</h3>
             </div>
           ) : !doc ? (
             <div className="center waiting">
               <ScanArt />
-              <h3>等待解析</h3>
+              <h3>{t.waiting}</h3>
               <p>{hints[tab]}</p>
             </div>
           ) : (
@@ -319,12 +322,12 @@ export function Workbook({
               {tab === "summary" && (
                 <div className="summary">
                   <div className="row">
-                    <span className="tag">{labels[doc.kind]}</span>
-                    <span>{doc.regions.length} 个文字区域</span>
+                    <span className="tag">{kind(doc.kind)}</span>
+                    <span>{regionCount(doc.regions.length)}</span>
                     <div className="spacer" />
                     <button
                       onClick={() => copy(doc.image_id)}
-                      title="复制 image_id"
+                      title={t.imageId}
                     >
                       {doc.image_id.slice(0, 12)}… <Copy size={13} />
                     </button>
@@ -332,7 +335,7 @@ export function Workbook({
                   {selected && (
                     <button className="selection" onClick={() => select()}>
                       <ScanLine size={15} />
-                      {selected.id || "框选"} · {selected.bbox.join(", ")}
+                      {selected.id || t.selection} · {selected.bbox.join(", ")}
                       <X size={14} />
                     </button>
                   )}
@@ -344,29 +347,29 @@ export function Workbook({
                         setInput("");
                       }}
                     >
-                      查询：{question}
+                      {t.queryTitle.replace("{query}", () => question)}
                       <X size={14} />
                     </button>
                   )}
                   {queryError ? (
-                    <p className="warning">{queryError}</p>
+                    <p className="warning">{t[queryError]}</p>
                   ) : !out ? (
                     <LoaderCircle className="animate-spin" />
                   ) : (
                     <>
                       {out.warnings?.map((w) => (
                         <p className="warning" key={w}>
-                          {w}
+                          {notice(w, t)}
                         </p>
                       ))}
                       <h3>
                         {question
                           ? config?.enhanced
-                            ? "查询结果"
-                            : "相关原文"
-                          : "上下文预览"}
+                            ? t.results
+                            : t.matches
+                          : t.preview}
                       </h3>
-                      {out.markdown
+                      {markdown
                         .split("\n")
                         .filter((x) => x && !x.startsWith("## "))
                         .map((line, i) => {
@@ -400,14 +403,11 @@ export function Workbook({
                         })}
                       {out.truncated && (
                         <p className="warning">
-                          已按预算省略部分记录，请提高预算或查看区域{" "}
-                          {out.next_region}。
+                          {t.truncated.replace("{id}", out.next_region ?? "—")}
                         </p>
                       )}
                       {config?.mask && (
-                        <p className="muted">
-                          已尝试遮盖敏感字段，请在复制前检查。
-                        </p>
+                        <p className="muted">{t.redactionHint}</p>
                       )}
                     </>
                   )}
@@ -415,14 +415,22 @@ export function Workbook({
               )}
               {tab === "text" && (
                 <pre>
-                  {doc.regions.map((r) => r.text).join("\n") || "未识别到文字"}
+                  {doc.regions.map((r) => r.text).join("\n") || t.emptyText}
                 </pre>
               )}
-              {tab === "json" && <pre>{JSON.stringify(doc, null, 2)}</pre>}
+              {tab === "json" && (
+                <pre>
+                  {JSON.stringify(
+                    { ...doc, warnings: doc.warnings.map((w) => notice(w, t)) },
+                    null,
+                    2,
+                  )}
+                </pre>
+              )}
               {tab === "regions" && (
                 <div className="regions">
                   {doc.regions.length === 0
-                    ? "未检测到文字区域"
+                    ? t.emptyRegions
                     : doc.regions.map((r) => (
                         <button
                           key={r.id}
@@ -433,7 +441,7 @@ export function Workbook({
                         >
                           <div className="row">
                             <small>{r.id}</small>
-                            {r.role}
+                            {kind(r.role)}
                             <div className="spacer" />
                             OCR {r.ocr_score.toFixed(2)}{" "}
                             <ArrowRight size={14} />
@@ -458,12 +466,10 @@ export function Workbook({
             <Input
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder={
-                config?.enhanced ? "向本地视觉模型提问…" : "按关键词查找原文…"
-              }
+              placeholder={config?.enhanced ? t.ask : t.find}
               maxLength={2000}
             />
-            <Button size="icon-xs" type="submit" title="查询">
+            <Button size="icon-xs" type="submit" title={t.query}>
               <ArrowUp />
             </Button>
           </form>
@@ -473,14 +479,14 @@ export function Workbook({
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="sm">
                 <ChevronsDownUp />
-                {mode === "compact" ? "紧凑模式" : "标准模式"}
+                {mode === "compact" ? t.compact : t.standard}
                 <ChevronDown />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start">
               {[
-                ["compact", "紧凑 · 原文与 ID"],
-                ["standard", "标准 · 包含坐标和分数"],
+                ["compact", t.compactHint],
+                ["standard", t.standardHint],
               ].map(([key, label]) => (
                 <DropdownMenuItem key={key} onSelect={() => setMode(key)}>
                   {label}
@@ -493,7 +499,7 @@ export function Workbook({
           <Button
             variant="outline"
             disabled={!doc || loading}
-            title="复制 image_id"
+            title={t.imageId}
             size="icon"
             onClick={() => doc && copy(doc.image_id)}
           >
@@ -502,11 +508,11 @@ export function Workbook({
           <Button
             variant="outline"
             disabled={!out?.markdown || loading}
-            title="复制当前预算下的摘要"
-            onClick={() => out && copy(out.markdown)}
+            title={t.copySummary}
+            onClick={() => out && copy(markdown)}
           >
             <Copy />
-            复制 Markdown
+            {t.copyMarkdown}
           </Button>
         </div>
       </section>

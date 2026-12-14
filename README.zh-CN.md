@@ -94,7 +94,7 @@ $doc = & $p inspect $image --budget 500 --json | ConvertFrom-Json
 | :---: | :---: | :---: | :---: |
 | `Ctrl+O` | `Ctrl+V` | `Ctrl+Shift+X` | `Esc` |
 
-Windows 预览版采用 **Tauri 2、React、TypeScript 和 shadcn/ui**，当前界面为简体中文。完成 CPU 环境配置后，安装 Node.js 24、pnpm 11、Rust 稳定版（MSVC）、Visual Studio C++ 生成工具和 WebView2。
+Windows 预览版采用 **Tauri 2、React、TypeScript 和 shadcn/ui**，首次启动默认使用英文。进入 **Settings → Language** 可切换至简体中文或日语。切换立即生效，并会保留上次选择。完成 CPU 环境配置后，安装 Node.js 24、pnpm 11、Rust 稳定版（MSVC）、Visual Studio C++ 生成工具和 WebView2。
 
 ```powershell
 pnpm --dir desktop install --frozen-lockfile

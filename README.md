@@ -94,7 +94,7 @@ By default the server can read only IDs indexed under its allowed directory. Add
 | :---: | :---: | :---: | :---: |
 | `Ctrl+O` | `Ctrl+V` | `Ctrl+Shift+X` | `Esc` |
 
-The Windows preview uses **Tauri 2, React, TypeScript and shadcn/ui**. The interface is currently in Simplified Chinese. After the CPU setup, install Node.js 24, pnpm 11, stable Rust (MSVC), Visual Studio C++ Build Tools and WebView2.
+The Windows preview uses **Tauri 2, React, TypeScript and shadcn/ui**. The interface starts in English. Choose **Settings → Language** to switch to Simplified Chinese or Japanese. Pixen remembers your choice on this device. After the CPU setup, install Node.js 24, pnpm 11, stable Rust (MSVC), Visual Studio C++ Build Tools and WebView2.
 
 ```powershell
 pnpm --dir desktop install --frozen-lockfile

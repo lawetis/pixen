@@ -8,6 +8,7 @@ import {
   MousePointer2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useLanguage } from "./lib/language";
 import type { Box, Doc } from "./lib/api";
 export type Selection = { id?: string; bbox: Box };
 type Props = {
@@ -20,6 +21,7 @@ type Props = {
 };
 
 export function Viewer({ doc, url, selected, select, hover, onHover }: Props) {
+  const { t } = useLanguage();
   const [width, height] = doc.size;
   const [zoom, setZoom] = useState(1),
     [boxes, setBoxes] = useState(true),
@@ -151,7 +153,7 @@ export function Viewer({ doc, url, selected, select, hover, onHover }: Props) {
         <Button
           variant="ghost"
           size="icon-sm"
-          title="点选区域"
+          title={t.selectRegion}
           aria-pressed={!draw}
           onClick={() => setDraw(false)}
         >
@@ -160,7 +162,7 @@ export function Viewer({ doc, url, selected, select, hover, onHover }: Props) {
         <Button
           variant="ghost"
           size="icon-sm"
-          title="框选区域"
+          title={t.drawRegion}
           aria-pressed={draw}
           onClick={() => setDraw(true)}
         >
@@ -169,7 +171,7 @@ export function Viewer({ doc, url, selected, select, hover, onHover }: Props) {
         <Button
           variant="ghost"
           size="icon-sm"
-          title="显示 / 隐藏识别框"
+          title={t.toggleBoxes}
           aria-pressed={boxes}
           onClick={() => setBoxes(!boxes)}
         >
@@ -179,7 +181,7 @@ export function Viewer({ doc, url, selected, select, hover, onHover }: Props) {
         <Button
           variant="ghost"
           size="icon-sm"
-          title="缩小"
+          title={t.zoomOut}
           onClick={() => changeZoom(1 / 1.2)}
         >
           <Minus />
@@ -188,7 +190,7 @@ export function Viewer({ doc, url, selected, select, hover, onHover }: Props) {
         <Button
           variant="ghost"
           size="icon-sm"
-          title="放大"
+          title={t.zoomIn}
           onClick={() => changeZoom(1.2)}
         >
           <Plus />
@@ -196,7 +198,7 @@ export function Viewer({ doc, url, selected, select, hover, onHover }: Props) {
         <Button
           variant="ghost"
           size="icon-sm"
-          title="适应窗口"
+          title={t.fit}
           onClick={() => setZoom(1)}
         >
           <Scan />

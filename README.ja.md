@@ -94,7 +94,7 @@ $doc = & $p inspect $image --budget 500 --json | ConvertFrom-Json
 | :---: | :---: | :---: | :---: |
 | `Ctrl+O` | `Ctrl+V` | `Ctrl+Shift+X` | `Esc` |
 
-Windows プレビュー版は **Tauri 2、React、TypeScript、shadcn/ui** で構築しています。現在の画面表示は簡体字中国語です。CPU 環境の準備を済ませたら、Node.js 24、pnpm 11、Rust 安定版（MSVC）、Visual Studio C++ Build Tools、WebView2 をインストールしてください。
+Windows プレビュー版は **Tauri 2、React、TypeScript、shadcn/ui** で構築しています。初回起動時の表示言語は英語です。**Settings → Language** で日本語または簡体字中国語に切り替えられます。設定はすぐに反映され、次回の起動時にも保持されます。CPU 環境の準備を済ませたら、Node.js 24、pnpm 11、Rust 安定版（MSVC）、Visual Studio C++ Build Tools、WebView2 をインストールしてください。
 
 ```powershell
 pnpm --dir desktop install --frozen-lockfile
