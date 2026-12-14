@@ -1,0 +1,60 @@
+# Internal product plans (keep public documentation and licenses)
+/Pixen*.md
+
+# Local tooling, verification artifacts and project settings
+.tools/
+.verification/
+.idea/
+.vscode/
+.vs/
+*.user
+*.suo
+*.swp
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Machine-specific configuration, credentials and signing material
+.env
+.env.*
+!.env.example
+!.env.*.example
+!.env.template
+*.local
+.mcp.json
+*.pem
+*.key
+*.pfx
+*.p12
+
+# Local OCR data, cached originals, and optional model weights
+context.sqlite3
+context.sqlite3-*
+*.onnx
+*.onnx.data
+*.gguf
+*.safetensors
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# JS, Rust, packaging and test output
+node_modules/
+.pnpm-store/
+.vite/
+*.tsbuildinfo
+dist/
+target/
+build/
+coverage/
+*.log
+/benchmarks/generated/

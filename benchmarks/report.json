@@ -1,0 +1,72 @@
+{
+  "engine": {
+    "cpu_ready": true,
+    "versions": {
+      "rapidocr-onnxruntime": "1.4.4",
+      "onnxruntime": "1.32.0",
+      "mcp": "1.30.0",
+      "pillow": "13.0.0"
+    }
+  },
+  "cpu": "Intel64 Family 6 Model 158 Stepping 10, GenuineIntel",
+  "python": "3.12.3",
+  "method": "Synthetic answer substring recall, not QA accuracy; estimated tokens, no provider billing. Cold includes first load. Query budget 128, compact 500.",
+  "first_inspect_ms": 3293,
+  "groups": {
+    "terminal": {
+      "questions": 40,
+      "ocr_tokens_median": 50.0,
+      "compact_tokens_median": 114.0,
+      "query_tokens_median": 76.5,
+      "inspect_ms_median": 1414.5,
+      "query_ms_median": 5.055,
+      "ocr_hit": 1.0,
+      "compact_hit": 1.0,
+      "query_hit": 1.0
+    },
+    "dashboard": {
+      "questions": 40,
+      "ocr_tokens_median": 33.0,
+      "compact_tokens_median": 101.0,
+      "query_tokens_median": 59.5,
+      "inspect_ms_median": 923.0,
+      "query_ms_median": 4.83,
+      "ocr_hit": 1.0,
+      "compact_hit": 1.0,
+      "query_hit": 1.0
+    },
+    "code": {
+      "questions": 40,
+      "ocr_tokens_median": 42.0,
+      "compact_tokens_median": 104.0,
+      "query_tokens_median": 82.5,
+      "inspect_ms_median": 955.5,
+      "query_ms_median": 5.15,
+      "ocr_hit": 1.0,
+      "compact_hit": 1.0,
+      "query_hit": 1.0
+    },
+    "document": {
+      "questions": 40,
+      "ocr_tokens_median": 66.0,
+      "compact_tokens_median": 127.0,
+      "query_tokens_median": 68.0,
+      "inspect_ms_median": 1727.5,
+      "query_ms_median": 5.05,
+      "ocr_hit": 1.0,
+      "compact_hit": 1.0,
+      "query_hit": 1.0
+    },
+    "table": {
+      "questions": 40,
+      "ocr_tokens_median": 18.0,
+      "compact_tokens_median": 85.0,
+      "query_tokens_median": 63.0,
+      "inspect_ms_median": 862.5,
+      "query_ms_median": 5.1,
+      "ocr_hit": 1.0,
+      "compact_hit": 1.0,
+      "query_hit": 1.0
+    }
+  }
+}
