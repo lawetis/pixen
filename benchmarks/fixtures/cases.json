@@ -1,0 +1,817 @@
+[
+  {
+    "path": "terminal-00.png",
+    "kind": "terminal",
+    "split": "dev",
+    "sha256": "ba80efbfd6eabf0cac627945e911b6a044179d72da2e3129b71b9137d3c66354",
+    "tasks": [
+      {
+        "question": "What is the error code?",
+        "expected": "EADDRINUSE",
+        "box": [
+          48,
+          780,
+          501,
+          820
+        ]
+      },
+      {
+        "question": "报错的端口是什么？",
+        "expected": "8100",
+        "box": [
+          48,
+          780,
+          501,
+          820
+        ]
+      }
+    ]
+  },
+  {
+    "path": "editor-00.png",
+    "kind": "editor",
+    "split": "dev",
+    "sha256": "0b3fe154677625ea6a548c1ea61a122503e6fcef4ec52d032e38d23039d8c4e6",
+    "tasks": [
+      {
+        "question": "What is serviceName?",
+        "expected": "Aurora",
+        "box": [
+          48,
+          180,
+          474,
+          220
+        ]
+      },
+      {
+        "question": "retryLimit 是多少？",
+        "expected": "12",
+        "box": [
+          48,
+          245,
+          291,
+          285
+        ]
+      }
+    ]
+  },
+  {
+    "path": "settings-00.png",
+    "kind": "settings",
+    "split": "dev",
+    "sha256": "d3bdcec8612ed8da0258c74fc9f780142b5c6fcc24ad2d6f19bc318789d97f12",
+    "tasks": [
+      {
+        "question": "Where is Save under Network?",
+        "expected": "Save",
+        "box": [
+          48,
+          580,
+          108,
+          620
+        ]
+      },
+      {
+        "question": "What is the proxy host?",
+        "expected": "Aurora",
+        "box": [
+          48,
+          520,
+          262,
+          560
+        ]
+      }
+    ]
+  },
+  {
+    "path": "terminal-01.png",
+    "kind": "terminal",
+    "split": "dev",
+    "sha256": "ce6552f0188d30ccffc6705b5f1261bf1e1fb0a6c00cf1b9e845e5f3a48b83ae",
+    "tasks": [
+      {
+        "question": "What is the error code?",
+        "expected": "ECONNREFUSED",
+        "box": [
+          48,
+          802,
+          547,
+          842
+        ]
+      },
+      {
+        "question": "报错的端口是什么？",
+        "expected": "8117",
+        "box": [
+          48,
+          802,
+          547,
+          842
+        ]
+      }
+    ]
+  },
+  {
+    "path": "editor-01.png",
+    "kind": "editor",
+    "split": "dev",
+    "sha256": "29f13a981ea39b3929ccf63877ab04a59f62b0505610c1e36aaeb61ca162856c",
+    "tasks": [
+      {
+        "question": "What is serviceName?",
+        "expected": "Bridge",
+        "box": [
+          48,
+          202,
+          471,
+          242
+        ]
+      },
+      {
+        "question": "retryLimit 是多少？",
+        "expected": "13",
+        "box": [
+          48,
+          267,
+          291,
+          307
+        ]
+      }
+    ]
+  },
+  {
+    "path": "settings-01.png",
+    "kind": "settings",
+    "split": "dev",
+    "sha256": "c56c770b3526c30de37dac144958515ad0897777591d25107bc6f192021f7ddd",
+    "tasks": [
+      {
+        "question": "Where is Save under Network?",
+        "expected": "Save",
+        "box": [
+          48,
+          602,
+          108,
+          642
+        ]
+      },
+      {
+        "question": "Which Save button is disabled?",
+        "expected": null,
+        "box": null
+      }
+    ]
+  },
+  {
+    "path": "terminal-02.png",
+    "kind": "terminal",
+    "split": "dev",
+    "sha256": "6f084c830111362a5f4a518ea6cc3bbc6f107e230a43db7acd0bcd77473313cb",
+    "tasks": [
+      {
+        "question": "What is the error code?",
+        "expected": "ETIMEDOUT",
+        "box": [
+          48,
+          824,
+          483,
+          864
+        ]
+      },
+      {
+        "question": "报错的端口是什么？",
+        "expected": "8134",
+        "box": [
+          48,
+          824,
+          483,
+          864
+        ]
+      }
+    ]
+  },
+  {
+    "path": "editor-02.png",
+    "kind": "editor",
+    "split": "dev",
+    "sha256": "8dee1b6489a8a43c509fd00d1c5e3be606934f6bbb8342942d3e15b7a2848206",
+    "tasks": [
+      {
+        "question": "What is serviceName?",
+        "expected": "Cobalt",
+        "box": [
+          48,
+          224,
+          471,
+          264
+        ]
+      },
+      {
+        "question": "retryLimit 是多少？",
+        "expected": "14",
+        "box": [
+          48,
+          289,
+          291,
+          329
+        ]
+      }
+    ]
+  },
+  {
+    "path": "settings-02.png",
+    "kind": "settings",
+    "split": "dev",
+    "sha256": "584a48002b402500b95f9b8b6d8fc78a33bbaecf8a49494693eb6033c68150b8",
+    "tasks": [
+      {
+        "question": "Where is Save under Network?",
+        "expected": "Save",
+        "box": [
+          48,
+          624,
+          108,
+          664
+        ]
+      },
+      {
+        "question": "What is the proxy host?",
+        "expected": "Cobalt",
+        "box": [
+          48,
+          564,
+          261,
+          604
+        ]
+      }
+    ]
+  },
+  {
+    "path": "terminal-03.png",
+    "kind": "terminal",
+    "split": "dev",
+    "sha256": "1d1f6cfbcb4e7e024762ef4378677173c9624ae3ed0ce934733fe93ef4e85aa9",
+    "tasks": [
+      {
+        "question": "What is the error code?",
+        "expected": "EACCES",
+        "box": [
+          48,
+          846,
+          437,
+          886
+        ]
+      },
+      {
+        "question": "报错的端口是什么？",
+        "expected": "8151",
+        "box": [
+          48,
+          846,
+          437,
+          886
+        ]
+      }
+    ]
+  },
+  {
+    "path": "editor-03.png",
+    "kind": "editor",
+    "split": "dev",
+    "sha256": "96cdab91dc18c8507bce41ae0d50e529250dff17714d4f6a72f536387f8ec468",
+    "tasks": [
+      {
+        "question": "What is serviceName?",
+        "expected": "Delta",
+        "box": [
+          48,
+          246,
+          457,
+          286
+        ]
+      },
+      {
+        "question": "retryLimit 是多少？",
+        "expected": "15",
+        "box": [
+          48,
+          311,
+          291,
+          351
+        ]
+      }
+    ]
+  },
+  {
+    "path": "settings-03.png",
+    "kind": "settings",
+    "split": "dev",
+    "sha256": "044a3ec1ae35ef6463095ad25a69f50545397df86cc303688e40dedcaf5ead8e",
+    "tasks": [
+      {
+        "question": "Where is Save under Network?",
+        "expected": "Save",
+        "box": [
+          48,
+          646,
+          108,
+          686
+        ]
+      },
+      {
+        "question": "Which Save button is disabled?",
+        "expected": null,
+        "box": null
+      }
+    ]
+  },
+  {
+    "path": "terminal-04.png",
+    "kind": "terminal",
+    "split": "dev",
+    "sha256": "e0aeea8dc6e1194e11648a8ac0e233854b26c62ee7deec57590dee2412ae16db",
+    "tasks": [
+      {
+        "question": "What is the error code?",
+        "expected": "ECONNRESET",
+        "box": [
+          48,
+          780,
+          510,
+          820
+        ]
+      },
+      {
+        "question": "报错的端口是什么？",
+        "expected": "8168",
+        "box": [
+          48,
+          780,
+          510,
+          820
+        ]
+      }
+    ]
+  },
+  {
+    "path": "editor-04.png",
+    "kind": "editor",
+    "split": "dev",
+    "sha256": "69fb1f1ed25f275e062625f12fbf922c3425f05d6120ff9aeb8df235fb427303",
+    "tasks": [
+      {
+        "question": "What is serviceName?",
+        "expected": "Echo",
+        "box": [
+          48,
+          180,
+          455,
+          220
+        ]
+      },
+      {
+        "question": "retryLimit 是多少？",
+        "expected": "16",
+        "box": [
+          48,
+          245,
+          291,
+          285
+        ]
+      }
+    ]
+  },
+  {
+    "path": "settings-04.png",
+    "kind": "settings",
+    "split": "dev",
+    "sha256": "68deace0e3400c2bf8ea8f819da18b7f6d8b2fba284a3de95dc89cf88acaa537",
+    "tasks": [
+      {
+        "question": "Where is Save under Network?",
+        "expected": "Save",
+        "box": [
+          48,
+          580,
+          108,
+          620
+        ]
+      },
+      {
+        "question": "What is the proxy host?",
+        "expected": "Echo",
+        "box": [
+          48,
+          520,
+          245,
+          560
+        ]
+      }
+    ]
+  },
+  {
+    "path": "terminal-05.png",
+    "kind": "terminal",
+    "split": "dev",
+    "sha256": "63749f43e1a6ecedc0205645480aff4b764b0c71ce8f7f8317485722fd9a7f09",
+    "tasks": [
+      {
+        "question": "What is the error code?",
+        "expected": "EADDRINUSE",
+        "box": [
+          48,
+          802,
+          501,
+          842
+        ]
+      },
+      {
+        "question": "报错的端口是什么？",
+        "expected": "8185",
+        "box": [
+          48,
+          802,
+          501,
+          842
+        ]
+      }
+    ]
+  },
+  {
+    "path": "editor-05.png",
+    "kind": "editor",
+    "split": "dev",
+    "sha256": "cd83be577b79dd5a34be63682fe36c5c983ec646e34d824b618ccd6a652528aa",
+    "tasks": [
+      {
+        "question": "What is serviceName?",
+        "expected": "Falcon",
+        "box": [
+          48,
+          202,
+          474,
+          242
+        ]
+      },
+      {
+        "question": "retryLimit 是多少？",
+        "expected": "17",
+        "box": [
+          48,
+          267,
+          291,
+          307
+        ]
+      }
+    ]
+  },
+  {
+    "path": "settings-05.png",
+    "kind": "settings",
+    "split": "dev",
+    "sha256": "796187e53c1cf255f5a9bde59f632f6374f6c633d3974a89f755b07c0f2e0120",
+    "tasks": [
+      {
+        "question": "Where is Save under Network?",
+        "expected": "Save",
+        "box": [
+          48,
+          602,
+          108,
+          642
+        ]
+      },
+      {
+        "question": "Which Save button is disabled?",
+        "expected": null,
+        "box": null
+      }
+    ]
+  },
+  {
+    "path": "terminal-06.png",
+    "kind": "terminal",
+    "split": "heldout",
+    "sha256": "7f2ab5a3cb3f78f8169ca236349060443dd7b1970449f9362c13f748582d15af",
+    "tasks": [
+      {
+        "question": "What is the error code?",
+        "expected": "ECONNREFUSED",
+        "box": [
+          48,
+          824,
+          548,
+          864
+        ]
+      },
+      {
+        "question": "报错的端口是什么？",
+        "expected": "8202",
+        "box": [
+          48,
+          824,
+          548,
+          864
+        ]
+      }
+    ]
+  },
+  {
+    "path": "editor-06.png",
+    "kind": "editor",
+    "split": "heldout",
+    "sha256": "f8a83ba606493619a279558915be00279f61d727a12feb1f0d7683309778038e",
+    "tasks": [
+      {
+        "question": "What is serviceName?",
+        "expected": "Glacier",
+        "box": [
+          48,
+          224,
+          478,
+          264
+        ]
+      },
+      {
+        "question": "retryLimit 是多少？",
+        "expected": "18",
+        "box": [
+          48,
+          289,
+          291,
+          329
+        ]
+      }
+    ]
+  },
+  {
+    "path": "settings-06.png",
+    "kind": "settings",
+    "split": "heldout",
+    "sha256": "cde2cd2d91e181484a27bb43b76fd6c1661db58be7f88e9b979330e44658a270",
+    "tasks": [
+      {
+        "question": "Where is Save under Network?",
+        "expected": "Save",
+        "box": [
+          48,
+          624,
+          108,
+          664
+        ]
+      },
+      {
+        "question": "What is the proxy host?",
+        "expected": "Glacier",
+        "box": [
+          48,
+          564,
+          268,
+          604
+        ]
+      }
+    ]
+  },
+  {
+    "path": "terminal-07.png",
+    "kind": "terminal",
+    "split": "heldout",
+    "sha256": "fc1e5fe221f9497f219305ec5af176523f2c24c84ae43cdcf1b1653b1d101383",
+    "tasks": [
+      {
+        "question": "What is the error code?",
+        "expected": "ETIMEDOUT",
+        "box": [
+          48,
+          846,
+          483,
+          886
+        ]
+      },
+      {
+        "question": "报错的端口是什么？",
+        "expected": "8219",
+        "box": [
+          48,
+          846,
+          483,
+          886
+        ]
+      }
+    ]
+  },
+  {
+    "path": "editor-07.png",
+    "kind": "editor",
+    "split": "heldout",
+    "sha256": "120fd779703b9f5e3fcd26324611a7ec011020635bce61d9549e492845494698",
+    "tasks": [
+      {
+        "question": "What is serviceName?",
+        "expected": "Harbor",
+        "box": [
+          48,
+          246,
+          475,
+          286
+        ]
+      },
+      {
+        "question": "retryLimit 是多少？",
+        "expected": "19",
+        "box": [
+          48,
+          311,
+          291,
+          351
+        ]
+      }
+    ]
+  },
+  {
+    "path": "settings-07.png",
+    "kind": "settings",
+    "split": "heldout",
+    "sha256": "23609986fa91a751a8e793dd994bef6e22071798d4c1ab2fb0c45e3e8efb171d",
+    "tasks": [
+      {
+        "question": "Where is Save under Network?",
+        "expected": "Save",
+        "box": [
+          48,
+          646,
+          108,
+          686
+        ]
+      },
+      {
+        "question": "Which Save button is disabled?",
+        "expected": null,
+        "box": null
+      }
+    ]
+  },
+  {
+    "path": "terminal-08.png",
+    "kind": "terminal",
+    "split": "heldout",
+    "sha256": "bc1ed385deed2d6484bd48d4958258e49d8bdb2e39b344ce1db8eab905d32e81",
+    "tasks": [
+      {
+        "question": "What is the error code?",
+        "expected": "EACCES",
+        "box": [
+          48,
+          780,
+          437,
+          820
+        ]
+      },
+      {
+        "question": "报错的端口是什么？",
+        "expected": "8236",
+        "box": [
+          48,
+          780,
+          437,
+          820
+        ]
+      }
+    ]
+  },
+  {
+    "path": "editor-08.png",
+    "kind": "editor",
+    "split": "heldout",
+    "sha256": "79d7c3d52a250490d2ca712e7ab3dbe6cefbf01b93fce6d0175d2dd9895f4557",
+    "tasks": [
+      {
+        "question": "What is serviceName?",
+        "expected": "Ivory",
+        "box": [
+          48,
+          180,
+          452,
+          220
+        ]
+      },
+      {
+        "question": "retryLimit 是多少？",
+        "expected": "20",
+        "box": [
+          48,
+          245,
+          291,
+          285
+        ]
+      }
+    ]
+  },
+  {
+    "path": "settings-08.png",
+    "kind": "settings",
+    "split": "heldout",
+    "sha256": "5ccd70354af64fb9faf80cb9c87fc0fd4e837d20bde1ffef568b1d09e2fc01b6",
+    "tasks": [
+      {
+        "question": "Where is Save under Network?",
+        "expected": "Save",
+        "box": [
+          48,
+          580,
+          108,
+          620
+        ]
+      },
+      {
+        "question": "What is the proxy host?",
+        "expected": "Ivory",
+        "box": [
+          48,
+          520,
+          242,
+          560
+        ]
+      }
+    ]
+  },
+  {
+    "path": "terminal-09.png",
+    "kind": "terminal",
+    "split": "heldout",
+    "sha256": "55da9f0a308366a67efa8aebbee771c846f2617a950a7c5df8d6111270e9306a",
+    "tasks": [
+      {
+        "question": "What is the error code?",
+        "expected": "ECONNRESET",
+        "box": [
+          48,
+          802,
+          510,
+          842
+        ]
+      },
+      {
+        "question": "报错的端口是什么？",
+        "expected": "8253",
+        "box": [
+          48,
+          802,
+          510,
+          842
+        ]
+      }
+    ]
+  },
+  {
+    "path": "editor-09.png",
+    "kind": "editor",
+    "split": "heldout",
+    "sha256": "527e802312582d9c829698de376952920deb51e971069221b3fe72eac1fb3aa8",
+    "tasks": [
+      {
+        "question": "What is serviceName?",
+        "expected": "Jupiter",
+        "box": [
+          48,
+          202,
+          474,
+          242
+        ]
+      },
+      {
+        "question": "retryLimit 是多少？",
+        "expected": "21",
+        "box": [
+          48,
+          267,
+          291,
+          307
+        ]
+      }
+    ]
+  },
+  {
+    "path": "settings-09.png",
+    "kind": "settings",
+    "split": "heldout",
+    "sha256": "4e8432aab792366d187d51652bcd7badf959d169295c4a0a233a4dcbb3993be8",
+    "tasks": [
+      {
+        "question": "Where is Save under Network?",
+        "expected": "Save",
+        "box": [
+          48,
+          602,
+          108,
+          642
+        ]
+      },
+      {
+        "question": "Which Save button is disabled?",
+        "expected": null,
+        "box": null
+      }
+    ]
+  }
+]

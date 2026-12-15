@@ -1,6 +1,7 @@
-"""End-to-end SDK client, isolated cache; never reads the user's screenshots."""
+"""Real stdio transport, CPU OCR and session isolation; no user screenshots."""
 
 import asyncio
+import json
 import os
 import sys
 import tempfile
@@ -9,45 +10,100 @@ from pathlib import Path
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
+from pixen.render import estimate
+
+ROOT = Path("examples").resolve()
+
+
+async def check(client, name, params, code=None):
+    result = await asyncio.wait_for(client.call_tool("pixen_" + name, params), 45)
+    assert result.structuredContent is None and len(result.content) == 1
+    block = result.content[0]
+    assert block.type == "text"
+    data = json.loads(block.text)
+    if code:
+        assert result.isError and data["code"] == code and str(ROOT) not in block.text
+    else:
+        assert not result.isError, data
+        assert data["schema_version"] == "0.3"
+        assert (
+            estimate(block.text)
+            == data["estimated_tokens"]
+            <= params.get("budget_tokens", 500)
+        )
+    return data
+
 
 async def smoke(home):
-    root = Path("desktop/public/samples").resolve()
     params = StdioServerParameters(
         command=sys.executable,
-        args=["-m", "pixen.cli", "mcp", "--allow-dir", str(root)],
+        args=["-m", "pixen.cli", "mcp", "--allow-dir", str(ROOT)],
         env={**os.environ, "PIXEN_HOME": home},
     )
-    async with (
-        stdio_client(params) as (read, write),
-        ClientSession(read, write) as client,
-    ):
+    async with stdio_client(params) as streams, ClientSession(*streams) as client:
         await asyncio.wait_for(client.initialize(), 15)
-        print("initialized")
-        print([tool.name for tool in (await client.list_tools()).tools])
-        result = await client.call_tool(
-            "image_inspect", {"path": str(root / "terminal.png")}
+        assert sorted(t.name for t in (await client.list_tools()).tools) == [
+            "pixen_extract",
+            "pixen_region",
+        ]
+        out = await check(
+            client,
+            "extract",
+            {
+                "path": "terminal.png",
+                "question": "阻塞错误和端口是什么？",
+                "budget_tokens": 128,
+            },
         )
-        print(result.content[0].text, result.structuredContent)
+        line = out["evidence"][0]
         assert (
-            not result.isError and result.structuredContent["estimated_tokens"] <= 500
+            line["text"] == "listen EADDRINUSE: address already in use 127.0.0.1:4173"
         )
-        key = result.structuredContent["image_id"]
-        assert "5173" in result.content[0].text
-        for tool, data in [
-            ("query", {"question": "port"}),
-            ("region", {"region_id": "r1"}),
-            ("complete", {"region_id": "r1"}),
+        assert line["bbox"][1] > 460 and out["status"] == "ok"
+        ids = {"image_id": out["image_id"], "region_id": line["region_id"]}
+        assert (await check(client, "region", ids))["evidence"] == [line]
+        reread = await check(client, "region", {**ids, "reread": True})
+        assert (
+            reread["evidence"][0] == line
+            and reread["evidence"][1]["source"] == "ocr_crop"
+        )
+        assert reread == await check(client, "region", {**ids, "reread": True})
+        await check(
+            client, "extract", {"path": str(ROOT.parent / "logo.svg")}, "PATH_DENIED"
+        )
+        await check(client, "extract", {"path": "mcp.json"}, "INVALID_IMAGE")
+        await check(
+            client,
+            "extract",
+            {"path": "terminal.png", "budget_tokens": 127},
+            "BUDGET_INVALID",
+        )
+        await check(client, "region", {**ids, "region_id": "r99"}, "REGION_NOT_FOUND")
+        network = await check(
+            client,
+            "extract",
+            {"path": "settings.png", "question": "网络设置里的保存按钮在哪里？"},
+        )
+        assert (
+            network["evidence"][0]["text"] == "保存"
+            and network["evidence"][0]["bbox"][1] > 375
+        )
+        for name, q in [
+            ("settings", "哪个保存按钮是禁用的？"),
+            ("clipped", "完整的 Deployment ID 是什么？"),
         ]:
-            result = await client.call_tool("image_" + tool, {"image_id": key, **data})
-            print(
-                tool, result.content[0].text.splitlines()[:2], result.structuredContent
+            data = await check(
+                client, "extract", {"path": name + ".png", "question": q}
             )
-            assert not result.isError
-        bad = await client.call_tool(
-            "image_inspect", {"path": str(Path("logo.svg").resolve())}
+            assert data["status"] == "unknown" and data["unknowns"]
+        print(
+            "terminal + reread, scoped Save, disabled state, clipped ID and errors: OK"
         )
-        assert bad.isError and "PATH_DENIED" in bad.content[0].text
-        print("PATH_DENIED OK")
+    async with stdio_client(params) as streams, ClientSession(*streams) as client:
+        await client.initialize()
+        await check(client, "region", ids, "IMAGE_EXPIRED")
+    assert not list(Path(home).iterdir())
+    print("restart invalidates IDs; no cache files: OK")
 
 
 if __name__ == "__main__":

@@ -1,101 +1,77 @@
 import argparse
-import json
+import asyncio
 import sys
 
-from .core import Pixen, doctor
+from .core import doctor
+from .evidence import Session
+from .render import compact_json
 from .schemas import Error
 
 
 def parser():
-    p = argparse.ArgumentParser(prog="pixen")
+    p = argparse.ArgumentParser(
+        prog="pixen", description="Find visible screenshot evidence on your CPU."
+    )
     sub = p.add_subparsers(dest="command", required=True)
-    for name in ("inspect", "query", "region", "complete"):
-        a = sub.add_parser(name)
-        a.add_argument("path" if name == "inspect" else "image_id")
-        if name == "query":
-            a.add_argument("question")
-        else:
-            a.add_argument("--question", default="")
-        if name in ("region", "complete"):
-            group = a.add_mutually_exclusive_group(required=True)
-            group.add_argument("region_id", nargs="?")
-            group.add_argument("--bbox", nargs=4, type=int)
-        if name != "inspect":
-            a.add_argument("--enhance", action="store_true")
-        a.add_argument(
-            "--mode",
-            choices=["compact", "standard"],
-            default="standard" if name == "region" else "compact",
-        )
-        a.add_argument("--budget", type=int, default=500)
-        a.add_argument("--json", action="store_true")
-        if name == "inspect":
-            a.add_argument(
-                "--full",
-                action="store_true",
-                help="Return unredacted full OCR evidence as JSON, outside the compact budget.",
-            )
-    sub.add_parser("doctor")
-    sub.add_parser("serve")
+    a = sub.add_parser(
+        "extract", help="Index a local image, answer a question or revisit a region."
+    )
+    a.add_argument("path")
+    choice = a.add_mutually_exclusive_group()
+    choice.add_argument("--question", default="")
+    choice.add_argument("--region", metavar="ID")
+    a.add_argument(
+        "--reread", action="store_true", help="Run one crop pass on --region."
+    )
+    a.add_argument(
+        "--budget", default="500", help="Estimated token budget, 128 to 2000."
+    )
+    a.add_argument(
+        "--json", action="store_true", help="Emit compact JSON (also the default)."
+    )
+    sub.add_parser("doctor", help="Check the local CPU stack.")
+    sub.add_parser("serve", help="Private bridge for the desktop preview.")
     model = sub.add_parser("models")
     model.add_argument("action", choices=["init"])
     model.add_argument("--profile", choices=["cpu"], default="cpu")
-    c = sub.add_parser("cache")
-    c.add_argument("action", choices=["clear", "list", "delete"])
-    c.add_argument("id", nargs="?")
-    m = sub.add_parser("mcp")
+    m = sub.add_parser("mcp", help="Start a stdio session, scoped to one directory.")
     m.add_argument("--allow-dir", required=True)
-    m.add_argument("--allow-desktop", action="store_true")
     return p
 
 
 def run(args):
-    cmd = args.command
-    if cmd == "doctor":
+    if args.command == "doctor":
         return doctor()
-    if cmd == "models":
+    if args.command == "models":
         from .engines import ocr_model
 
         ocr_model()
-        return doctor()
-    if cmd in ("serve", "mcp") and doctor()["cpu_ready"]:
-        # Windows: load native DLLs before the stdin reader can hold a CRT lock.
-        from .engines import ocr_model
-
-        ocr_model()
-    if cmd == "serve":
+        return {**doctor(), "weights_verified": True}
+    if args.command == "serve":
         from .desktop import serve
 
-        return serve()
-    if cmd == "mcp":
-        from .mcp_server import server
+        if doctor()["cpu_ready"]:
+            from .engines import ocr_model
 
-        return server(args.allow_dir, args.allow_desktop).run(transport="stdio")
-    engine = Pixen()
-    if cmd == "cache":
-        if args.action == "list":
-            return engine.store.history()
-        if args.action == "delete" and not args.id:
-            raise Error("IMAGE_EXPIRED", "请指定 image_id")
-        engine.store.delete(args.id if args.action == "delete" else None)
-        return {"deleted": True}
-    if not 128 <= args.budget <= 4000:
-        raise Error("BUDGET_INVALID", "预算应为 128–4000")
-    if cmd == "inspect":
-        output = engine.inspect(args.path, args.question, args.budget, args.mode)
-        if args.full:
-            args.json = True
-            return engine.store.get(output["image_id"]).model_dump()
-        return output
-    return engine.context(
-        args.image_id,
-        args.question,
-        args.budget,
-        getattr(args, "region_id", None),
-        getattr(args, "bbox", None),
-        args.enhance or cmd == "complete",
-        args.mode,
-    )
+            ocr_model()
+        return serve()
+    if args.command == "mcp":
+        from .mcp_server import serve
+
+        return asyncio.run(serve(args.allow_dir))
+    if not args.budget.isdecimal() or len(args.budget) > 4:
+        raise Error("BUDGET_INVALID", "Use an integer budget between 128 and 2000.")
+    session = Session()
+    try:
+        return session.extract(
+            args.path,
+            args.question,
+            int(args.budget),
+            region_id=args.region,
+            reread=args.reread,
+        )
+    finally:
+        session.close()
 
 
 def main():
@@ -106,16 +82,9 @@ def main():
     try:
         result = run(args)
         if result is not None:
-            if getattr(args, "json", True):
-                print(json.dumps(result, ensure_ascii=False, separators=(",", ":")))
-            else:
-                print(result["markdown"])
-                if result.get("truncated"):
-                    print(f"… next: {result.get('next_region', 'query')}")
-                for warning in result.get("warnings", []):
-                    print(warning, file=sys.stderr)
+            print(compact_json(result))
     except Error as exc:
-        print(json.dumps(exc.data, ensure_ascii=False), file=sys.stderr)
+        print(compact_json(exc.data), file=sys.stderr)
         sys.exit(1)
 
 

@@ -13,7 +13,8 @@ class Error(Exception):
         self.data = {
             "code": code,
             "message": message,
-            "retryable": code in {"TIMEOUT", "BUSY", "MODEL_UNAVAILABLE"},
+            "retryable": code
+            in {"TIMEOUT", "BUSY", "MODEL_UNAVAILABLE", "IMAGE_EXPIRED"},
         }
         super().__init__(message)
 

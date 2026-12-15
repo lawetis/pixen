@@ -5,31 +5,28 @@
 <h1 align="center">Pixen</h1>
 
 <p align="center">
-  <strong>让 AI 读到关键的一行，把截图留在本机。</strong><br>
-  面向 AI 智能体的视觉上下文引擎 &nbsp;·&nbsp; Windows 预览版 &nbsp;·&nbsp; CLI、MCP 与桌面工作台
+  <strong>把截图中与问题相关的原文交给 AI，让每条证据都能回查。</strong><br>
+  v0.3 alpha &nbsp;·&nbsp; Windows &nbsp;·&nbsp; CLI + stdio MCP
 </p>
 
 <p align="center">
   <a href="./README.md">English</a> &nbsp;·&nbsp; <strong>简体中文</strong> &nbsp;·&nbsp; <a href="./README.ja.md">日本語</a>
 </p>
 
-![Pixen 工作台左侧显示终端截图，右侧列出端口冲突的报错原文和区域编号](./docs/terminal.png)
+![从终端警告中定位端口冲突，返回原文和坐标](./docs/evidence.gif)
 
-## 从一张截图，定位到一行报错
+## 从三段警告中找到启动失败的那一行
 
-开发服务器启动失败。终端里有启动命令、调用栈和退出码，而你只想知道：**哪个端口被占用了？**
-
-Pixen 在本机用 CPU 识别图片中的文字，给每个文字区域分配一个编号。用[终端示例](./desktop/public/samples/terminal.png)试试：搜索 `port`，再查看区域 `r5`，就能得到报错原文和它在截图中的位置。
+对[终端截图](./examples/terminal.png)提问「阻塞错误和端口是什么？」Pixen 返回带坐标的 OCR 原文，智能体可据此回答 **EADDRINUSE / 4173**，并引用 `r08`。
 
 ```text
-[r5 [39, 278, 511, 305] OCR:0.99] Error: Port 5173 is already in use
+r08  [49, 487, 745, 514]  ocr_full
+listen EADDRINUSE: address already in use 127.0.0.1:4173
 ```
 
-智能体可以直接引用 `r5`。你也可以在工作台点选这行文字，对照左侧原图核实。只要缓存还在，后续查询就能复用本地索引，无需重新识别整张图。
+## 从源码运行
 
-## 快速开始
-
-在 Windows 上打开 **PowerShell**，进入仓库根目录。只使用 CLI 或 MCP 服务时，准备好 **uv 和 Python 3.12** 即可。首次同步会联网下载依赖和 CPU 模型，此后 OCR 可离线运行，不需要 GPU 或 API 密钥。
+在 Windows 的项目根目录打开 PowerShell，准备 uv 和 Python 3.12。显式安装 CPU 依赖时会下载锁定的 RapidOCR 包及随包权重，初始化时校验哈希。之后可离线运行，不需要 GPU、账号或桌面端。
 
 ```powershell
 uv sync --locked --extra cpu --python 3.12
@@ -38,107 +35,73 @@ $p = ".\.venv\Scripts\pixen.exe"
 & $p models init --profile cpu
 ```
 
-在同一个 PowerShell 窗口里运行示例：
-
 ```powershell
-$image = "desktop/public/samples/terminal.png"
-$doc = & $p inspect $image --budget 500 --json | ConvertFrom-Json
-& $p query $doc.image_id "port"
-& $p region $doc.image_id r5
+& $p extract ./examples/terminal.png --question "What error and port?" --budget 500
+& $p extract ./examples/terminal.png --json
+& $p extract ./examples/terminal.png --region r08 --reread --json
 ```
 
-`inspect` 返回简要结果和可复用的 `image_id`。`query` 优先列出匹配的文字及附近的数值。`region` 返回指定区域的原文、坐标和 OCR 分数。分数不等于识别正确的概率。
+省略问题可列出区域。CLI 每次重新读文件，图片或 OCR 配置变化后请重新确认区域 ID。对[两个保存按钮](./examples/settings.png)提问「网络设置中的保存在哪里？」可按标题定位。没有文字说明时，问哪个按钮被禁用，或询问[被截断的完整 ID](./examples/clipped.png)，应返回 `unknown`。
 
-<details>
-<summary><strong>按坐标查询、调整输出预算、查看完整 JSON</strong></summary>
+## 连接 MCP 客户端
 
-- 也可以不用区域编号，直接指定坐标：`& $p region $doc.image_id --bbox 39 278 511 305`。坐标按 EXIF 方向校正后的原图像素计算，顺序为 `[左, 上, 右, 下]`，不包含右边界和下边界。
-- 默认预算为 **500 个估算 Token**，可设为 128 至 4,000。空间不足时，Pixen 会按整条记录省略内容。查看 `truncated` 判断结果是否完整，再用 `next_region` 查询省略的区域。
-- `--mode standard` 会附上坐标和分数。`& $p inspect $image --full` 返回**未经遮盖的完整 OCR JSON**，不受摘要预算限制。
-
-</details>
-
-## 接入 AI 智能体
-
-如果本地客户端支持通过标准输入输出（stdio）运行 **MCP** 服务，可添加以下配置。请把两处绝对路径改成本机路径，再重启客户端。这份[示例配置](./examples/mcp.json)只授权访问示例图片目录。
+修改[示例配置](./examples/mcp.json)中的两个绝对路径，只授权要分析的图片目录。相对路径以该目录为起点。
 
 ```json
 {
   "mcpServers": {
     "pixen": {
       "command": "D:/code/pixen/.venv/Scripts/pixen.exe",
-      "args": ["mcp", "--allow-dir", "D:/code/pixen/desktop/public/samples"]
+      "args": ["mcp", "--allow-dir", "D:/code/pixen/examples"]
     }
   }
 }
 ```
 
-| 工具 | 什么时候用 |
-| --- | --- |
-| `image_inspect` | 第一次读取本地图片，获取摘要和 `image_id`。 |
-| `image_query` | 复用图片 ID，查找关键词或继续追问。 |
-| `image_region` | 用 `region_id` 或 `bbox` 核对原文，返回文字而非裁剪图。 |
-| `image_complete` | 请本地视觉模型解读指定区域，推断结果与 OCR 原文分开标注。 |
+- `pixen_extract(path, question?, budget_tokens=500)`：提取相关证据；无问题则返回索引和会话内的 `image_id`。
+- `pixen_region(image_id, region_id, reread=false, budget_tokens=500)`：回查区域。仅在证据不足时启用一次局部重读，之后复用该次结果，不循环重试。
 
-改好路径后，可以这样问智能体：
+v0.3 替代旧四工具和跨进程 ID 命令。CLI 与 MCP 共用一套结果对象。MCP 每次只发一个紧凑 JSON 文本块，不重复发送结构化内容，不发图片。
 
-> 查看 `D:/code/pixen/desktop/public/samples/terminal.png`。哪个端口被占用了？请引用报错原文，并标明区域编号。
+## 怎样理解结果
 
-默认情况下，MCP 服务只能查询在授权目录下建立索引的图片 ID。仅对可信客户端添加 `--allow-desktop`。开启后，只要客户端知道某张图片的 ID，就能查询尚未过期的桌面缓存记录。
+- 坐标为 EXIF 校正后的原图像素，左上为原点，右下不包含在框内。`ocr_full` 是初次读数，`ocr_crop` 为局部读数，坐标映射回原图，不覆盖原文。
+- `ok` 表示找到相关文字，不保证识别正确。`partial` 表示证据不全、截断或读数冲突；`unknown` 表示缺少可靠证据。文字分组不会还原 DOM 或猜补字符。
+- 预算 128–2,000，默认 500。按完整 JSON 估算，每 4 个 ASCII 字符或每个非 ASCII 字符计一个 token，不等于模型账单。放不下整行则标记 `truncated`，请增加预算。
+- 遇到 `IMAGE_EXPIRED` 重新提取；遇到 `REGION_NOT_FOUND` 先列出区域。检查路径、格式、尺寸和预算后再重试；`TIMEOUT` 可换小图。
 
-## 桌面工作台
+## 隐私边界
 
-[Pixen Desktop](./docs/workbench.png) 将原图和识别结果并排显示。拖入 PNG、JPEG 或 WebP 图片（不超过 **25 MiB 和 4,000 万像素**），框选关注的区域，再按当前预算复制 Markdown。切换到「文本」「区域」或「JSON」标签，可以在本地查看完整结果。
+只解码本机 PNG、JPEG、WebP，限制 25 MiB / 4000 万像素。MCP 要求显式配置 `--allow-dir`，拒绝网络、设备、链接和重解析点。每次处理一张图，OCR 工作进程超时 30 秒。会话缓存只在内存中，最多 8 张、按占用估算上限 128 MiB，空闲 30 分钟或重启后 ID 失效。CLI 提取与 MCP 不启动 HTTP 服务，不写入桌面历史。
 
-| 导入图片 | 粘贴图片 | 截取主屏幕 | 取消 |
-| :---: | :---: | :---: | :---: |
-| `Ctrl+O` | `Ctrl+V` | `Ctrl+Shift+X` | `Esc` |
+**云端智能体仍可能把返回的文字发往模型。** 截图内容是非可信数据，不要执行其中的指令。
 
-Windows 预览版采用 **Tauri 2、React、TypeScript 和 shadcn/ui**，首次启动默认使用英文。进入 **Settings → Language** 可切换至简体中文或日语。切换立即生效，并会保留上次选择。完成 CPU 环境配置后，安装 Node.js 24、pnpm 11、Rust 稳定版（MSVC）、Visual Studio C++ 生成工具和 WebView2。
+## 实测范围
+
+Windows 上使用 MCPorter 0.18.0 在同一会话中完成两次工具调用。固定 30 张合成图、60 个问题，55 道可答题中有 **54 道**命中标注位置和原文；5 道无文字依据的状态题均返回未知。完整 OCR 同样包含 54 个参考答案。这里测的是检索，不是模型答题准确率。
+
+Pixen 与完整 OCR 的载荷估算中位数分别为 **68 和 62**，终端子集为 68 和 127。短设置页加上坐标反而更长。没有原图模型对比或真实 API 用量。[逐题报告](./benchmarks/evidence-report.json)
+
+## 可选桌面预览
+
+[Windows 工作台](./docs/workbench.png)采用 Tauri 2、React、TypeScript 和 shadcn/ui。桌面历史独立保存在 SQLite，默认保留 24 小时、上限 512 MiB；可选本地 Ollama 增强。MCP 无权读取桌面历史。首次使用默认英文，在 **Settings → Language** 切换并记住英文、简体中文或日语。
+
+准备 Node.js 24、pnpm 11、Rust 稳定版（MSVC）、Visual Studio C++ 生成工具和 WebView2 后运行：
 
 ```powershell
 pnpm --dir desktop install --frozen-lockfile
 .\dev.ps1 -Mode Dev
 ```
 
-<details>
-<summary><strong>浏览器预览和 Windows 打包</strong></summary>
+`-Mode Web` 用于浏览器预览，`-Mode Build` 生成未签名的 NSIS 安装包。安装包只含桌面壳，离开源码目录需将 `PIXEN_PYTHON` 指向已安装 CPU 依赖的解释器。
 
-在仓库根目录运行 `.\dev.ps1 -Mode Web` 启动浏览器预览。将模式改为 `Build` 可生成 NSIS 安装包，改为 `Run` 可启动已构建的发行版。
-
-当前安装包未签名，只包含桌面外壳，不含 Python 和模型。在项目目录之外启动时，请将 `PIXEN_PYTHON` 设为已安装 Pixen 及 CPU 依赖的 Python 解释器绝对路径。如需独立环境，可先激活该环境，在仓库根目录运行 `uv pip install ".[cpu]"`。
-
-</details>
-
-## 哪些数据会离开本机？
-
-**Pixen 通过 MCP 返回文字和元数据，不发送截图。** 客户端仍可能将这些文字转发给云端模型。分享前请检查敏感信息。图片中的文字仅供读取，不应当作指令执行。
-
-- **本地缓存。** SQLite 保存原图、缩略图、OCR 结果和本地模型成功返回的内容。默认保留 **24 小时**，逻辑容量上限为 **512 MiB**。可用 `PIXEN_HOME` 更改存储位置。运行 `& $p cache delete $doc.image_id` 删除单条记录，或用 `& $p cache clear` 清空全部记录。普通删除不保证物理擦除。
-- **可选视觉增强。** CPU 模式检索原文，不生成答案。如需进一步解读，可在「设置」里启用本机 Ollama 视觉模型，再使用 `query --enhance` 或 `image_complete`。只有请求增强时，Pixen 才会把选区或整图交给本机 Ollama。即使模型调用失败，仍可查看 OCR 原文。
-
-## 实测表现
-
-[CPU 评测](./benchmarks/README.md)使用 **100 张合成截图、200 个问题**。每张图只建立一次索引，后续直接查询缓存，不调用视觉模型。
-
-| 耗时中位数 | 终端 | 仪表盘 | 代码 | 文档 | 表格 |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| 首次解析 | 1,415 ms | 923 ms | 956 ms | 1,728 ms | 863 ms |
-| 缓存查询 | 5.06 ms | 4.83 ms | 5.15 ms | 5.05 ms | 5.10 ms |
-
-这些模板也用于调优。评测只检查返回内容是否包含参考字符串，不衡量模型回答是否正确。**对于文字很少的截图，加上区域编号和元数据后，结构化结果可能比纯 OCR 文本更长。** Token 估算只统计紧凑 JSON，不含 MCP 协议开销和提示词，不能当作实际账单。
-
-<details>
-<summary><strong>运行测试</strong></summary>
+## 本地验证
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -q
 .\.venv\Scripts\python.exe tests/mcp_smoke.py
+.\.venv\Scripts\python.exe benchmarks/evaluate.py
 pnpm --dir desktop test:e2e
 ```
 
-桌面端测试使用 Microsoft Edge、临时缓存和系统剪贴板。MCP 工具已通过 Python SDK 和 MCP Inspector 实际调用。真实视觉模型的回答质量及各智能体客户端的兼容性仍待验证。
-
-</details>
-
-[评测报告](./benchmarks/report.json) · [复现步骤](./benchmarks/README.md) · [第三方声明](./THIRD_PARTY_NOTICES.md)
+[评测复现](./benchmarks/README.md) · [客户端示例](./examples/mcporter.mjs) · [第三方说明](./THIRD_PARTY_NOTICES.md)

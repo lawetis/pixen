@@ -209,8 +209,7 @@ export function SettingsPage({
   const { t, copy } = useLanguage();
   const [draft, setCfg] = useState<Settings>(),
     [busy, setBusy] = useState(false),
-    [show, setShow] = useState(false),
-    [allow, setAllow] = useState(false);
+    [show, setShow] = useState(false);
   const cfg = draft ?? status?.config;
   function field<K extends keyof Settings>(key: K, value: Settings[K]) {
     if (cfg) setCfg({ ...cfg, [key]: value });
@@ -236,12 +235,7 @@ export function SettingsPage({
         mcpServers: {
           pixen: {
             command: status.command,
-            args: [
-              "mcp",
-              "--allow-dir",
-              status.config.directory,
-              ...(allow ? ["--allow-desktop"] : []),
-            ],
+            args: ["mcp", "--allow-dir", status.config.directory],
           },
         },
       },
@@ -394,13 +388,6 @@ export function SettingsPage({
                   placeholder={t.noAccess}
                   onChange={(e) => field("directory", e.target.value)}
                 />
-              </label>
-              <label className="setting">
-                <div>
-                  <strong>{t.grant}</strong>
-                  <p>{t.grantHint}</p>
-                </div>
-                <Switch checked={allow} onCheckedChange={setAllow} />
               </label>
               {status.config.directory && <pre>{settings}</pre>}
               <div className="setting">

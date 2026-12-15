@@ -139,3 +139,80 @@ def ranked(regions, question=""):
                 neighbors.append(near)
                 chosen.add(near.id)
     return hits + neighbors
+
+
+def render_evidence(image_id, lines, missing, budget, reread=False, crop=None):
+    """Budget the actual compact JSON, including metadata and the estimate itself."""
+    evidence = []
+    unknowns = list(missing)
+    for line in lines:
+        evidence.append(
+            {
+                "region_id": line.region_id,
+                "bbox": list(line.bbox),
+                "text": line.text,
+                "source": "ocr_full",
+            }
+        )
+        if line.clipped:
+            unknowns.append("clipped")
+        if line.score < 0.65:
+            unknowns.append("low_confidence")
+    if reread:
+        if crop is None:
+            unknowns.append("no_crop_evidence")
+        else:
+            box, text, _ = crop
+            evidence.append(
+                {
+                    "region_id": lines[0].region_id,
+                    "bbox": list(box),
+                    "text": text,
+                    "source": "ocr_crop",
+                }
+            )
+            if text != lines[0].text:
+                unknowns.append("conflicting_readings")
+    unknowns = list(dict.fromkeys(unknowns))
+    if "conflicting_readings" in unknowns:
+        status = "partial"
+    elif not lines or all(line.clipped or line.score < 0.65 for line in lines):
+        status = "unknown"
+    else:
+        status = "partial" if unknowns else "ok"
+    result = {
+        "schema_version": "0.3",
+        "image_id": image_id,
+        "status": status,
+        "evidence": [],
+        "unknowns": unknowns,
+        "truncated": False,
+        "tokenizer": "estimated",
+        "estimated_tokens": 0,
+    }
+
+    def count():
+        while True:
+            size = estimate(compact_json(result))
+            if size == result["estimated_tokens"]:
+                return size
+            result["estimated_tokens"] = size
+
+    # Keep the priority prefix only. Never slice a line, nor replace an oversized
+    # top result with unrelated shorter text. Reserve space for the truncation flag.
+    for item in evidence:
+        result["evidence"].append(item)
+        if count() > budget:
+            result["evidence"].pop()
+            result["truncated"] = True
+            if status != "unknown" or not result["evidence"]:
+                result["status"] = "partial"
+            break
+    while count() > budget and result["evidence"]:
+        result["evidence"].pop()
+    if count() > budget:
+        result["unknowns"] = ["insufficient_budget"]
+        result["truncated"] = True
+        result["status"] = "partial"
+        count()
+    return result

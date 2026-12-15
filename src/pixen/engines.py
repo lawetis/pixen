@@ -1,9 +1,11 @@
 import base64
+import hashlib
 import io
 import math
 import os
 import re
 from functools import lru_cache
+from importlib.util import find_spec
 from pathlib import Path
 
 import httpx
@@ -68,8 +70,30 @@ def encode(image, fmt="PNG"):
     return out.getvalue()
 
 
+def verify_weights():
+    manifest = Path(__file__).with_name("cpu-models.sha256")
+    if not manifest.is_file():
+        manifest = Path(__file__).resolve().parents[2] / "docs" / manifest.name
+    spec = find_spec("rapidocr_onnxruntime")
+    try:
+        if not spec or not spec.origin:
+            raise FileNotFoundError
+        folder = Path(spec.origin).parent / "models"
+        for line in manifest.read_text("ascii").splitlines():
+            digest, name = line.split()
+            with (folder / name).open("rb") as weights:
+                if hashlib.file_digest(weights, "sha256").hexdigest() != digest:
+                    raise ValueError
+    except (OSError, ValueError) as exc:
+        raise Error(
+            "MODEL_UNAVAILABLE",
+            "Install the locked CPU extra and verify the OCR weights.",
+        ) from exc
+
+
 @lru_cache(maxsize=1)
 def ocr_model():
+    verify_weights()
     try:
         from rapidocr_onnxruntime import RapidOCR
 
