@@ -1,5 +1,5 @@
 # Internal product plans (keep public documentation and licenses)
-/Pixen*.md
+/Pixen-*.md
 
 # Local tooling, verification artifacts and project settings
 .tools/
