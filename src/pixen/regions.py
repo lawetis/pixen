@@ -22,7 +22,9 @@ def overlap(a, b, axis):
     return max(0, min(a[axis + 2], b[axis + 2]) - max(a[axis], b[axis]))
 
 
-def arrange(regions: list[Region], size: tuple[int, int]) -> list[Line]:
+def arrange(
+    regions: list[Region], size: tuple[int, int], *, keep_ids=False
+) -> list[Line]:
     # Keep every OCR line independently addressable, even within a block.
     ordered = sorted(regions, key=lambda r: (r.bbox[1], r.bbox[0], r.bbox[3:], r.text))
     rows = []
@@ -46,7 +48,7 @@ def arrange(regions: list[Region], size: tuple[int, int]) -> list[Line]:
             clipped = min(x, y, size[0] - right, size[1] - bottom) <= 2
             lines.append(
                 Line(
-                    f"r{len(lines) + 1:02d}",
+                    r.id if keep_ids else f"r{len(lines) + 1:02d}",
                     r.bbox,
                     r.text,
                     r.ocr_score,

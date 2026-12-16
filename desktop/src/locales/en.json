@@ -120,7 +120,7 @@
   "retention": "Retention (hours)",
   "retentionHint": "Lowering either limit may immediately delete older entries.",
   "mask": "Mask sensitive fields",
-  "maskHint": "Mask emails, phone numbers and keys in summaries only. Text, Regions and JSON still contain the original data.",
+  "maskHint": "Mask emails, phone numbers and keys in summaries and evidence. Text, Regions and JSON still contain the original data.",
   "mcp": "MCP connection",
   "directory": "Allowed folder",
   "dirHint": "Enter the absolute path to an existing local folder.",
@@ -171,5 +171,18 @@
   "rawText": "Full text",
   "details": "Image details",
   "replace": "Replace image",
-  "shortKeys": "Shortcuts"
+  "shortKeys": "Shortcuts",
+  "evidence": "Evidence",
+  "evidenceQuestion": "Ask about text in this image…",
+  "portQuestion": "What error and port?",
+  "evidenceIndex": "Region index",
+  "evidenceFound": "Text found",
+  "evidenceTruncated": "Some lines exceed the budget. Raise it to see more.",
+  "evidenceUncertain": "OCR confidence is low. Check the highlighted text.",
+  "evidencePartial": "Only part of the question is supported by visible text.",
+  "evidenceClipped": "Text touches an image edge and may be incomplete.",
+  "copyMatches": "Copy matching text",
+  "copyEvidence": "Copy evidence",
+  "locate": "Locate in image",
+  "evidenceHint": "Click a line to locate it. Evidence JSON includes text, IDs and coordinates. IDs refer to desktop history only."
 }

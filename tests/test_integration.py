@@ -52,3 +52,18 @@ def test_extract_cli_independent_processes(tmp_path):
     empty = cli(path)
     assert empty["status"] == "unknown" and not empty["evidence"]
     assert not (tmp_path / "home").exists()
+
+
+@pytest.mark.skipif(not doctor()["cpu_ready"], reason="requires RapidOCR CPU")
+def test_reread_keeps_whole_assignment():
+    from pixen.evidence import Session
+
+    session = Session("benchmarks/fixtures")
+    try:
+        out = session.extract("editor-00.png", "What is serviceName?", compact=True)
+        rid, _, text = out["ocr"][0]
+        check = session.region(out["image_id"], rid, reread=True, compact=True)
+        assert "Aurora" in text and check["ocr"] == out["ocr"]
+        assert "serviceName" in check["crop"][0][2] and "Aurora" in check["crop"][0][2]
+    finally:
+        session.close()

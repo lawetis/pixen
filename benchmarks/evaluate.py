@@ -5,6 +5,7 @@ import hashlib
 import json
 import platform
 import re
+import subprocess
 from pathlib import Path
 from statistics import median
 from time import perf_counter
@@ -44,9 +45,9 @@ def located(box, gold):
     return inter / max(1, area(box) + area(gold) - inter) >= 0.4
 
 
-def timed(fn, *args):
+def timed(fn, *args, **kwargs):
     start = perf_counter()
-    result = fn(*args)
+    result = fn(*args, **kwargs)
     return result, round(1000 * (perf_counter() - start), 2)
 
 
@@ -79,10 +80,52 @@ def tasks():
             yield f"{case['path']}:{index}", case, task
 
 
-def measure(export):
+def costs(rows, suffix):
+    def saving(ref):
+        pairs = [
+            (r[ref + suffix], r["pixen" + suffix]) for r in rows if r[ref + suffix]
+        ]
+        return round(median(100 * (1 - b / a) for a, b in pairs), 2) if pairs else None
+
+    return {
+        "ocr_median": median(r["ocr" + suffix] for r in rows),
+        "standard_median": median(r["standard" + suffix] for r in rows),
+        "compact_median": median(r["pixen" + suffix] for r in rows),
+        "paired_saving_vs_ocr_pct": saving("ocr"),
+        "paired_saving_vs_standard_pct": saving("standard"),
+    }
+
+
+def compare(rows, payloads, o200k):
+    counters = {"estimated": "_tokens"}
+    if o200k:
+        # Explicit offline opt-in. No installation, external calls or provider keys.
+        program = """
+            const { encode } = require('gpt-tokenizer/encoding/o200k_base');
+            const items = JSON.parse(require('node:fs').readFileSync(0,'utf8'));
+            console.log(JSON.stringify(items.map(group => group.map(s => encode(s).length))));
+        """
+        output = subprocess.check_output(
+            ["node", "-e", program], input=compact_json(payloads).encode("utf8")
+        )
+        for row, counts in zip(rows, json.loads(output), strict=True):
+            row["ocr_bpe"], row["standard_bpe"], row["pixen_bpe"] = counts
+        counters["o200k_base"] = "_bpe"
+    groups = {"all": rows}
+    for key in ("kind", "split"):
+        for value in sorted({r[key] for r in rows}):
+            groups[value] = [r for r in rows if r[key] == value]
+    return {
+        label: {name: costs(items, suffix) for name, items in groups.items()}
+        for label, suffix in counters.items()
+    }
+
+
+def measure(export, compact=False, o200k=False):
     session = Session(FIXTURES)
     rows = []
     packets = []
+    payloads = []
     cold = []
     try:
         for key, case, task in tasks():
@@ -97,11 +140,31 @@ def measure(export):
                 cold.append(elapsed)
                 entry = next(reversed(session.cache.values()))
                 full = "\n".join(line.text for line in entry.lines)
-            out, latency = timed(session.extract, path, task["question"])
+            out, latency = timed(
+                session.extract, path, task["question"], compact=compact
+            )
+            if compact:
+                standard = session.extract(path, task["question"])
+                evidence = [
+                    {"region_id": rid, "bbox": box, "text": text, "source": "ocr_full"}
+                    for rid, box, text in out["ocr"]
+                ]
+                # Fixed 500-token corpus fits both forms: detect any silent drops.
+                if (
+                    standard["evidence"] != evidence
+                    or standard["image_id"] != out["image_id"]
+                    or standard["status"] != out["status"]
+                    or standard["unknowns"] != out.get("unknowns", [])
+                    or standard["truncated"]
+                    or out.get("truncated")
+                    or estimate(compact_json(out)) != out["est"]
+                ):
+                    raise ValueError("Unexpected evidence difference: " + key)
+                payloads.append([full, compact_json(standard), compact_json(out)])
+            else:
+                evidence = out["evidence"]
             expected = task["expected"]
-            hits = [
-                r for r in out["evidence"] if expected and matches(r["text"], expected)
-            ]
+            hits = [r for r in evidence if expected and matches(r["text"], expected)]
             rows.append(
                 {
                     "id": key,
@@ -119,6 +182,8 @@ def measure(export):
                     "query_ms": latency,
                 }
             )
+            if compact:
+                rows[-1]["standard_tokens"] = estimate(payloads[-1][1])
             if export:
                 for arm in ARMS:
                     packets.append(
@@ -160,7 +225,14 @@ def measure(export):
         ],
         "rows": rows,
     }
-    dump(HERE / "evidence-report.json", report)
+    if compact:
+        report["method"] = (
+            "Single-pass retrieval, no LLM or crop. Exact literal and IoU >= 0.4. "
+            "The same 500-token query and index for both JSON formats. Compared every row, "
+            "ID, bbox, status and reason. Payload only; excludes prompts, schemas and images."
+        )
+        report["comparison"] = compare(rows, payloads, o200k)
+    dump(HERE / ("compact-report.json" if compact else "evidence-report.json"), report)
     print(compact_json({k: v for k, v in report.items() if k != "rows"}))
 
 
@@ -266,8 +338,20 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--export", type=Path)
     mode.add_argument("--score", type=Path)
+    parser.add_argument(
+        "--compact",
+        action="store_true",
+        help="Compare grouped and standard evidence on the same OCR index.",
+    )
+    parser.add_argument(
+        "--o200k",
+        action="store_true",
+        help="Also count compact comparisons with local gpt-tokenizer.",
+    )
     args = parser.parse_args()
+    if args.o200k and not args.compact or args.compact and args.score:
+        parser.error("--o200k requires --compact; neither option applies to --score")
     if args.score:
         score(args.score)
     else:
-        measure(args.export)
+        measure(args.export, args.compact, args.o200k)

@@ -102,3 +102,69 @@ test("small and narrow layouts keep import and result controls in bounds", async
     await page.getByTitle("Remove from workspace").click();
   }
 });
+
+test("evidence: bilingual question, coordinates, clipboard and unknowns", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.getByText("Local engine ready")).toBeVisible();
+  await page
+    .locator('input[type="file"]')
+    .setInputFiles("../examples/terminal.png");
+  await page.getByRole("tab", { name: "Evidence" }).click();
+  const question = page.getByRole("textbox", { name: /Ask about text/ });
+  await question.fill("阻塞错误和端口是什么？");
+  await question.press("Enter");
+  const row = page.locator(".evidence-row");
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText("EADDRINUSE");
+  await row.click();
+  await expect(page.locator(".region[aria-pressed=true]")).toHaveCount(1);
+  await page.mouse.move(0, 0);
+  await page.screenshot({
+    path: "test-results/evidence.png",
+    animations: "disabled",
+  });
+  const copy = page.getByRole("button", { name: "Copy evidence" });
+  await copy.click();
+  const result = JSON.parse(
+    await page.evaluate(() => navigator.clipboard.readText()),
+  );
+  expect(result.ocr).toHaveLength(1);
+  const [id, box, text] = result.ocr[0];
+  expect(text).toContain("4173");
+  expect(box).toHaveLength(4);
+  await expect(page.locator(".region[aria-pressed=true]")).toHaveAttribute(
+    "title",
+    id + " · " + text,
+  );
+  const plain = page.getByRole("button", { name: /Copy matching text/ });
+  await plain.click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(text);
+  await question.fill("Error on port 9999?");
+  await expect(plain).toBeDisabled();
+  await expect(copy).toBeDisabled();
+  await question.press("Enter");
+  await expect(page.getByText("No matching regions")).toBeVisible();
+  await expect(row).toHaveCount(0);
+  await expect(plain).toHaveCount(0);
+  await expect(copy).toBeDisabled();
+  await question.press("Escape");
+  await expect(page.getByText("Region index")).toBeVisible();
+  await page.getByRole("combobox", { name: "Token budget" }).click();
+  await page.getByRole("option", { name: "128 tokens" }).click();
+  await expect(page.getByText(/Some lines exceed/)).toBeVisible();
+  await expect(plain).toHaveCount(0);
+  await page.setViewportSize({ width: 930, height: 630 });
+  for (const selector of [
+    ".evidence-pane",
+    ".results [role=tablist]",
+    ".copybar",
+  ]) {
+    expect(
+      await page
+        .locator(selector)
+        .evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBeLessThanOrEqual(1);
+  }
+});

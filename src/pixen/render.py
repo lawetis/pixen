@@ -16,10 +16,10 @@ def compact_json(data):
     return json.dumps(data, ensure_ascii=False, separators=(",", ":"))
 
 
-def mask(text):
+def mask(text, replacement="[已遮盖]"):
     return re.sub(
         r"(?i)[\w.+-]+@[\w.-]+\.\w+|(?<!\d)1\d{10}(?!\d)|(?:password|token|api[_-]?key)\s*[:=]\s*\S+",
-        "[已遮盖]",
+        replacement,
         text,
     )
 
@@ -145,7 +145,17 @@ def ranked(regions, question="", *, literal=False):
     return hits + neighbors
 
 
-def render_evidence(image_id, lines, missing, budget, reread=False, crop=None):
+def render_evidence(
+    image_id,
+    lines,
+    missing,
+    budget,
+    reread=False,
+    crop=None,
+    *,
+    compact=False,
+    redact=False,
+):
     """Budget the actual compact JSON, including metadata and the estimate itself."""
     evidence = []
     unknowns = list(missing)
@@ -184,39 +194,56 @@ def render_evidence(image_id, lines, missing, budget, reread=False, crop=None):
         status = "unknown"
     else:
         status = "partial" if unknowns else "ok"
-    result = {
-        "schema_version": "0.3",
-        "image_id": image_id,
-        "status": status,
-        "evidence": [],
-        "unknowns": unknowns,
-        "truncated": False,
-        "tokenizer": "estimated",
-        "estimated_tokens": 0,
-    }
 
-    def count():
+    estimate_key = "est" if compact else "estimated_tokens"
+
+    def packet(rows, truncated, reasons):
+        state = status
+        if truncated and (status != "unknown" or not rows):
+            state = "partial"
+        if compact:
+            result = {"image_id": image_id, "status": state, "ocr": []}
+            for row in rows:
+                text = mask(row["text"], "[REDACTED]") if redact else row["text"]
+                if text != row["text"]:
+                    result["redacted"] = True
+                source = "crop" if row["source"] == "ocr_crop" else "ocr"
+                result.setdefault(source, []).append(
+                    [row["region_id"], row["bbox"], text]
+                )
+            if reasons:
+                result["unknowns"] = reasons
+            if truncated:
+                result["truncated"] = True
+        else:
+            result = {
+                "schema_version": "0.3",
+                "image_id": image_id,
+                "status": state,
+                "evidence": rows,
+                "unknowns": reasons,
+                "truncated": truncated,
+                "tokenizer": "estimated",
+            }
+        result[estimate_key] = 0
         while True:
             size = estimate(compact_json(result))
-            if size == result["estimated_tokens"]:
-                return size
-            result["estimated_tokens"] = size
+            if size == result[estimate_key]:
+                return result
+            result[estimate_key] = size
 
-    # Keep the priority prefix only. Never slice a line, nor replace an oversized
-    # top result with unrelated shorter text. Reserve space for the truncation flag.
-    for item in evidence:
-        result["evidence"].append(item)
-        if count() > budget:
-            result["evidence"].pop()
-            result["truncated"] = True
-            if status != "unknown" or not result["evidence"]:
-                result["status"] = "partial"
+    # Budget the selected wire format, not a shortened version of an already
+    # truncated full response. A crop never supplants the original reading.
+    result = packet([], False, unknowns)
+    for n in range(1, len(evidence) + 1):
+        candidate = packet(evidence[:n], False, unknowns)
+        if candidate[estimate_key] > budget:
+            for length in range(n - 1, -1, -1):
+                result = packet(evidence[:length], True, unknowns)
+                if result[estimate_key] <= budget:
+                    return result
             break
-    while count() > budget and result["evidence"]:
-        result["evidence"].pop()
-    if count() > budget:
-        result["unknowns"] = ["insufficient_budget"]
-        result["truncated"] = True
-        result["status"] = "partial"
-        count()
+        result = candidate
+    if result[estimate_key] > budget:
+        return packet([], True, ["insufficient_budget"])
     return result

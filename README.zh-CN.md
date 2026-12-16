@@ -37,6 +37,7 @@ $p = ".\.venv\Scripts\pixen.exe"
 
 ```powershell
 & $p extract ./examples/terminal.png --question "What error and port?" --budget 500
+& $p extract ./examples/terminal.png --question "阻塞错误和端口是什么？" --compact
 & $p extract ./examples/terminal.png --json
 & $p extract ./examples/terminal.png --region r08 --reread --json
 ```
@@ -65,6 +66,8 @@ v0.3 替代旧四工具和跨进程 ID 命令。CLI 与 MCP 共用一套结果�
 
 ## 怎样理解结果
 
+默认仍是完整 JSON。CLI 加 `--compact`，或在 MCP 启动配置的 `args` 末尾添加 `"--compact"` 并重启，两个工具就会使用紧凑格式。保留 `image_id` 和 `status`，`ocr` 和可选的 `crop` 每行为 `[区域 ID, [左, 上, 右, 下], 原文]`。`est` 是完整 JSON 的 token 估算值。仅在有缺失原因或发生截断时才返回 `unknowns` 或 `truncated`。
+
 - 坐标为 EXIF 校正后的原图像素，左上为原点，右下不包含在框内。`ocr_full` 是初次读数，`ocr_crop` 为局部读数，坐标映射回原图，不覆盖原文。
 - `ok` 表示找到相关文字，不保证识别正确。`partial` 表示证据不全、截断或读数冲突；`unknown` 表示缺少可靠证据。文字分组不会还原 DOM 或猜补字符。
 - 预算 128–2,000，默认 500。按完整 JSON 估算，每 4 个 ASCII 字符或每个非 ASCII 字符计一个 token，不等于模型账单。放不下整行则标记 `truncated`，请增加预算。
@@ -80,11 +83,13 @@ v0.3 替代旧四工具和跨进程 ID 命令。CLI 与 MCP 共用一套结果�
 
 Windows 上使用 MCPorter 0.18.0 在同一会话中完成两次工具调用。固定 30 张合成图、60 个问题，55 道可答题中有 **54 道**命中标注位置和原文；5 道无文字依据的状态题均返回未知。完整 OCR 同样包含 54 个参考答案。这里测的是检索，不是模型答题准确率。
 
-Pixen 与完整 OCR 的载荷估算中位数分别为 **68 和 62**，终端子集为 68 和 127。短设置页加上坐标反而更长。没有原图模型对比或真实 API 用量。[逐题报告](./benchmarks/evidence-report.json)
+按本地 `o200k_base` 分词，完整 OCR、默认 JSON、紧凑 JSON 的载荷中位数分别为 **67.5、86、50** 个 token。逐题比较后，紧凑格式相对完整 OCR 的节省率中位数为 **31.58%**。短设置页反而多用 93.5%，不需要坐标时可只复制匹配文本。不含提示词、工具定义或图片，也不是 API 账单。[逐题报告](./benchmarks/compact-report.json)
 
 ## 可选桌面预览
 
 [Windows 工作台](./docs/workbench.png)采用 Tauri 2、React、TypeScript 和 shadcn/ui。桌面历史独立保存在 SQLite，默认保留 24 小时、上限 512 MiB；可选本地 Ollama 增强。MCP 无权读取桌面历史。首次使用默认英文，在 **Settings → Language** 切换并记住英文、简体中文或日语。
+
+导入截图后打开 **证据**，输入问题并按回车。点击结果可在原图定位，**复制证据** 会保留坐标和状态。证据完整时也可 **仅复制匹配文本**。两种复制都遵循遮盖设置，请在分享前检查。桌面区域 ID 只对应本机历史，不能跨到 MCP 会话使用。
 
 点击示例或拖入截图，按 **Ctrl + F** 查找原文，点击结果即可在图中定位。复制按钮会随标签切换，分别复制 Markdown 摘要、原文、区域数据或完整 JSON。敏感字段遮盖仅适用于摘要。
 

@@ -120,7 +120,7 @@
   "retention": "保留时长（小时）",
   "retentionHint": "缩短时长或降低限额可能立即清除旧记录。",
   "mask": "遮盖敏感字段",
-  "maskHint": "仅尝试遮盖摘要中的邮箱、手机号和密钥。原文、区域和 JSON 仍包含原始数据。",
+  "maskHint": "尽量遮盖摘要和证据中的邮箱、手机号和密钥。文本、区域和 JSON 标签仍显示原始数据。",
   "mcp": "MCP 连接",
   "directory": "允许目录",
   "dirHint": "请填写本机已有目录的绝对路径。",
@@ -171,5 +171,18 @@
   "rawText": "完整原文",
   "details": "图像信息",
   "replace": "更换图片",
-  "shortKeys": "快捷键"
+  "shortKeys": "快捷键",
+  "evidence": "证据",
+  "evidenceQuestion": "输入问题，查找截图中的原文…",
+  "portQuestion": "阻塞错误和端口是什么？",
+  "evidenceIndex": "区域索引",
+  "evidenceFound": "已找到原文",
+  "evidenceTruncated": "部分原文超出预算，请提高预算后重试。",
+  "evidenceUncertain": "识别置信度低，请对照原图核实。",
+  "evidencePartial": "仅找到部分依据，请对照原图核实。",
+  "evidenceClipped": "文字紧贴图片边缘，内容可能不完整。",
+  "copyMatches": "仅复制匹配文本",
+  "copyEvidence": "复制证据",
+  "locate": "在原图中定位",
+  "evidenceHint": "点击原文定位。复制的 JSON 含原文、编号和坐标，图片 ID 仅适用于桌面历史。"
 }

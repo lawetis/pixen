@@ -106,12 +106,31 @@ def ocr_model():
         ) from exc
 
 
-def recognize(image):
+def recognize(image, *, single_line=False):
     ocr = ocr_model()
     import numpy as np
 
     try:
-        rows, _ = ocr(np.asarray(image)[:, :, ::-1].copy())
+        pixels = np.asarray(image)[:, :, ::-1].copy()
+        if single_line:
+            # The detector has already located this row. Running it on a small
+            # crop can split an assignment and discard its operator or value.
+            readings, _ = ocr(pixels, use_det=False, use_cls=False)
+            if not readings:
+                return []
+            text, score = readings[0]
+            if not text.strip():
+                return []
+            # Recognition alone has no tighter box: cite the actual input tile.
+            return [
+                Region(
+                    id="r1",
+                    bbox=(0, 0, *image.size),
+                    text=text.strip(),
+                    ocr_score=round(float(score), 4),
+                )
+            ]
+        rows, _ = ocr(pixels)
     except Exception as exc:
         raise Error("OCR_FAILED", "OCR 识别失败，请尝试裁剪图片") from exc
     regions = []

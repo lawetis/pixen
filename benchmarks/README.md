@@ -2,7 +2,7 @@
 
 ## Fixed corpus and observed results
 
-[30 original PNGs and labels](fixtures/cases.json) · [Per-question report](evidence-report.json) · [Evaluation code](evaluate.py)
+[30 original PNGs and labels](fixtures/cases.json) · [Compact comparison](compact-report.json) · [Historical standard run](evidence-report.json) · [Evaluation code](evaluate.py)
 
 Each image is 1920 × 1080. The terminal, editor and settings templates have ten variants each and two questions per variant. The first six variants per template are development cases, the remaining four are held out. These sets share templates, so even the held-out cases are not a measure of generalization in the wild. The three examples under `examples/` are separate smoke tests, not part of the 30. The generator records bounding boxes from the rendered HTML before OCR. File hashes freeze the corpus.
 
@@ -15,6 +15,24 @@ Each image is 1920 × 1080. The terminal, editor and settings templates have ten
 | Total | 60 | 55 | 54 | 54 | 5/5 |
 
 No answerable case was marked unknown. **Miss:** in [editor-08](fixtures/editor-08.png), OCR read the initial capital I in `Ivory` as a lowercase l. Pixen returned the correct line with the same wrong string. No rule or ground-truth substitution was added to correct it. The five unsupported questions ask about a disabled state absent from the visible text.
+
+## Compact mode vs the same index
+
+The [compact run](compact-report.json) compares full OCR (lines joined by newlines), standard JSON and `--compact` JSON. Both JSON formats use the same question, session ID, retrieval and estimated budget of 500. The runner checks text, IDs, coordinates, status and reasons for equality and rejects truncation on this corpus. The table counts complete serialized payloads with local `o200k_base`, not the runtime character estimate.
+
+| Median tokens | Full OCR | Standard JSON | Compact JSON | Paired saving vs OCR |
+| --- | ---: | ---: | ---: | ---: |
+| Terminal | 126 | 91 | 56 | 55.56% |
+| Editor | 67.5 | 80.5 | 45.5 | 31.58% |
+| Settings | 24 | 88.5 | 48 | −93.50% |
+| Held out | 68 | 86 | 50 | 31.86% |
+| All | 67.5 | 86 | 50 | 31.58% |
+
+Savings are the median of `100 × (1 − compact / reference)` **per question**, not the ratio of medians. Compared with standard JSON the paired saving is 42.68%. The runtime character estimate gives 49.19% vs OCR. On short settings pages, grounding costs more than all the original text. No chat instructions, schemas, images, transport or provider usage are counted. The first image took 4,709 ms; median indexing on the next 29 distinct images was 1,785 ms on this CPU. Median cached extraction was 10.0 ms.
+
+## Historical standard run
+
+The following numbers describe the [earlier run](evidence-report.json) before changes to ranking, session IDs and serialization. They are not the standard arm above.
 
 | Median estimated input per question | Full OCR text | Pixen JSON |
 | --- | ---: | ---: |
@@ -30,19 +48,23 @@ This counts the full JSON evidence payload, not a chat prompt, tool definitions,
 Run from the repository root after installing the CPU extra. Regeneration is not needed; the checked-in PNGs are authoritative. The optional export contains each task three times, as a relative image path (from this directory), full OCR text and Pixen JSON, **without ground truth**.
 
 ```powershell
-.\.venv\Scripts\python.exe benchmarks/evaluate.py --export benchmarks/generated/packets.json
+# Optional local tokenizer (Node.js); no provider credentials required
+npm install --prefix .tools/tokenizer --ignore-scripts --no-audit --no-fund gpt-tokenizer@3.4.0
+$env:NODE_PATH = (Resolve-Path .tools/tokenizer/node_modules).Path
+.\.venv\Scripts\python.exe benchmarks/evaluate.py --compact --o200k --export benchmarks/generated/compact.json
 ```
 
-The runner verifies hashes and rewrites `evidence-report.json`. To render alternate samples with Edge, run `node scripts/evidence.mjs --benchmark` from `desktop/`; these go to `benchmarks/generated/v03/`, not the frozen set. Without the flag it renders the three CLI examples. To regenerate the [walkthrough](../docs/evidence.gif), use `node scripts/evidence-demo.mjs` from `desktop/` with FFmpeg on PATH. The example answer is formatted from the actual terminal OCR response; it is not an LLM run.
+The runner verifies hashes and writes `compact-report.json`. Omit `--o200k` for estimates only (no Node.js dependency). Without either flag, a new standard-only run replaces `evidence-report.json`. To render alternate samples with Edge, run `node scripts/evidence.mjs --benchmark` from `desktop/`; these go to `benchmarks/generated/v03/`, not the frozen set. Without the flag it renders the three CLI examples. To regenerate the [walkthrough](../docs/evidence.gif), use `node scripts/evidence-demo.mjs` from `desktop/` with FFmpeg on PATH. The example answer is formatted from the actual terminal OCR response; it is not an LLM run.
 
 ## Client interoperability (separate from retrieval)
 
-[The MCPorter script](../examples/mcporter.mjs) opens one stdio session, lists the tools, extracts the error and requests one crop for the same ID. Windows test with MCPorter 0.18.0: discovery 1,274 ms; first extract 3,272 ms; follow-up 1,468 ms. Both readings contained `EADDRINUSE` and `4173` in `r08`, at [49,487,745,514] and [47,487,744,514]. Each result was one text block with no duplicate structured content. This checks the actual client transport and tool calls, **not** autonomous agent behavior or model billing.
+[The MCPorter script](../examples/mcporter.mjs) opens one stdio session, lists the tools, extracts the error and requests one crop for the same ID. Windows compact test with MCPorter 0.18.0: discovery 1,128 ms; first extract 3,444 ms; follow-up 210 ms. Both readings contained `EADDRINUSE` and `4173` in `r08`, at [49,487,745,514] and [44,482,750,519]. Horizontal single-line recognition uses the entire padded crop, so the second box reports that tile's bounds rather than a second detector's estimate. Each result was one text block with no duplicate structured content. This checks the actual client transport and tool calls, **not** autonomous agent behavior or model billing.
 
 ```powershell
 npm install --prefix .tools/client --ignore-scripts --no-audit --no-fund mcporter@0.18.0
 Copy-Item examples/mcporter.mjs .tools/client/check.mjs
 node .tools/client/check.mjs
+node .tools/client/check.mjs --compact
 .\.venv\Scripts\python.exe tests/mcp_smoke.py
 ```
 

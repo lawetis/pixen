@@ -15,7 +15,7 @@ from .regions import Line
 from .render import render_evidence
 from .schemas import OCR, Error
 
-REVISION = f"{OCR}|exif-rgb-v1|rows-v1|pad12-x2-contrast1".encode()
+REVISION = f"{OCR}|exif-rgb-v1|rows-v1|pad12-x2-contrast1-line2".encode()
 
 
 @dataclass
@@ -97,7 +97,14 @@ class Session:
             self.lock.release()
 
     def extract(
-        self, path, question="", budget_tokens=500, *, region_id=None, reread=False
+        self,
+        path,
+        question="",
+        budget_tokens=500,
+        *,
+        region_id=None,
+        reread=False,
+        compact=False,
     ):
         with self._request(budget_tokens):
             if (
@@ -114,7 +121,10 @@ class Session:
             entry = self.cache.get(key)
             if entry is None:
                 lines = self.reader(raw)
-                entry = Entry("img_" + secrets.token_hex(8), raw, lines, self.clock())
+                # A decimal run tokenizes more consistently than mixed hex.
+                # Keep all 64 random bits and the opaque, session-local ID.
+                image_id = f"img_{secrets.randbits(64):020d}"
+                entry = Entry(image_id, raw, lines, self.clock())
                 if entry.cost > self.max_bytes:
                     raise Error(
                         "IMAGE_TOO_LARGE",
@@ -125,23 +135,27 @@ class Session:
             entry.used = self.clock()
             self._bound()
             if region_id is not None:
-                return self._one(entry, region_id, reread, budget_tokens)
+                return self._one(entry, region_id, reread, budget_tokens, compact)
             lines, unknowns = select(entry.lines, question)
-            return render_evidence(entry.image_id, lines, unknowns, budget_tokens)
+            return render_evidence(
+                entry.image_id, lines, unknowns, budget_tokens, compact=compact
+            )
 
-    def region(self, image_id, region_id, reread=False, budget_tokens=500):
+    def region(
+        self, image_id, region_id, reread=False, budget_tokens=500, *, compact=False
+    ):
         with self._request(budget_tokens):
             for key, entry in self.cache.items():
                 if entry.image_id == image_id:
                     self.cache.move_to_end(key)
                     entry.used = self.clock()
-                    return self._one(entry, region_id, reread, budget_tokens)
+                    return self._one(entry, region_id, reread, budget_tokens, compact)
             raise Error(
                 "IMAGE_EXPIRED",
                 "Session ID expired. Run pixen_extract again with the original file.",
             )
 
-    def _one(self, entry, region_id, reread, budget):
+    def _one(self, entry, region_id, reread, budget, compact):
         line = next((r for r in entry.lines if r.region_id == region_id), None)
         if line is None:
             raise Error(
@@ -153,5 +167,11 @@ class Session:
             entry.used = self.clock()
             self._bound()
         return render_evidence(
-            entry.image_id, [line], [], budget, reread, entry.crops.get(region_id)
+            entry.image_id,
+            [line],
+            [],
+            budget,
+            reread,
+            entry.crops.get(region_id),
+            compact=compact,
         )

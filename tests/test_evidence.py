@@ -49,7 +49,13 @@ def test_rank_and_exact_identity(tmp_path):
     )
     index = engine.extract("a")
     assert [r["region_id"] for r in index["evidence"]] == ["r01", "r02", "r03"]
-    for q in ["阻塞错误和端口是什么？", "What error and port?", "EADDRINUSE", "4173"]:
+    for q in [
+        "阻塞错误和端口是什么？",
+        "What error and port?",
+        "エラーとポートは？",
+        "EADDRINUSE",
+        "4173",
+    ]:
         result = engine.extract("a", q)
         assert result["status"] == "ok"
         assert result["evidence"] == [index["evidence"][2]]
@@ -93,10 +99,10 @@ def test_box_mapping_after_rotation_and_scale(monkeypatch):
     buf = io.BytesIO()
     image.save(buf, format="JPEG", exif=exif)
 
-    def fake(tile):
+    def fake(tile, *, single_line=False):
         if tile.size == (350, 200):
             return [row("中英 test", 40, right=105)]
-        assert tile.size == (166, 64)
+        assert single_line and tile.size == (166, 64)
         return [Region(id="r1", bbox=(8, 8, 158, 56), text="中英 test", ocr_score=0.98)]
 
     monkeypatch.setattr(engines, "recognize", fake)
@@ -298,3 +304,67 @@ def test_stdio_requires_permission():
         timeout=10,
     )
     assert p.returncode and not p.stdout and b"--allow-dir" in p.stderr
+
+
+def test_compact_keeps_coordinates_and_crop_conflicts(tmp_path):
+    box = (30, 40, 280, 64)
+    engine = session(tmp_path, [row("port: 8001")], crop=(box, "port: 8002", 0.93))
+    default = engine.extract("a")
+    compact = engine.extract("a", "端口", compact=True)
+    original = [["r01", list(box), "port: 8001"]]
+    assert compact["ocr"] == original
+    assert compact["image_id"] == default["image_id"]
+    assert (
+        compact["est"] == estimate(compact_json(compact)) < default["estimated_tokens"]
+    )
+    assert "truncated" not in compact and "unknowns" not in compact
+    out = engine.region(compact["image_id"], "r01", True, compact=True)
+    assert out["status"] == "partial" and out["unknowns"] == ["conflicting_readings"]
+    assert out["ocr"] == original and out["crop"] == [["r01", list(box), "port: 8002"]]
+    assert engine.region(compact["image_id"], "r01", compact=True) == compact
+    assert engine.extract("a", "port 9137", compact=True)["status"] == "unknown"
+
+
+@pytest.mark.parametrize("budget", [128, 129, 250, 500, 2000])
+def test_compact_counts_its_own_payload_and_only_whole_lines(tmp_path, budget):
+    lines = [row('中英 "a" ' + str(i), 10 + i * 25) for i in range(16)]
+    engine = session(tmp_path, lines)
+    packet = engine.extract("a", budget_tokens=budget, compact=True)
+    assert packet["est"] == estimate(compact_json(packet)) <= budget
+    assert packet.get("truncated", False) == (len(packet["ocr"]) < len(lines))
+    assert [r[2] for r in packet["ocr"]] == [
+        r.text for r in lines[: len(packet["ocr"])]
+    ]
+    if budget == 128:
+        standard = engine.extract("a", budget_tokens=budget)
+        assert len(packet["ocr"]) > len(standard["evidence"])
+    huge = session(tmp_path, [row("长" * 2400), row("wrong fallback", 130)])
+    out = huge.extract("a", budget_tokens=budget, compact=True)
+    assert out["truncated"] and not out["ocr"] and out["status"] == "partial"
+    assert out["est"] == estimate(compact_json(out)) <= budget
+
+
+def test_value_intent_and_aligned_numeric_neighbors(tmp_path):
+    engine = session(
+        tmp_path, [row("print(themeName)"), row("const themeName = 'Nature';", 90)]
+    )
+    assert [
+        r[0] for r in engine.extract("a", "What is themeName?", compact=True)["ocr"]
+    ] == ["r02"]
+    assert len(engine.extract("a", "themeName")["evidence"]) == 2
+    engine = session(
+        tmp_path,
+        [
+            row("销售额"),
+            row("转化率", x=340, right=500),
+            row("2,060", 80),
+            row("10%", 80, x=340, right=500),
+        ],
+    )
+    assert [
+        r[2] for r in engine.extract("a", "销售额是多少？", compact=True)["ocr"]
+    ] == ["销售额", "2,060"]
+    engine = session(tmp_path, [row("Total"), row("Unrelated", 72), row("900", 105)])
+    assert [r[2] for r in engine.extract("a", "Total", compact=True)["ocr"]] == [
+        "Total"
+    ]

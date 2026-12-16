@@ -26,8 +26,14 @@ def parser():
     a.add_argument(
         "--budget", default="500", help="Estimated token budget, 128 to 2000."
     )
-    a.add_argument(
-        "--json", action="store_true", help="Emit compact JSON (also the default)."
+    output = a.add_mutually_exclusive_group()
+    output.add_argument(
+        "--json", action="store_true", help="Emit the full JSON schema (default)."
+    )
+    output.add_argument(
+        "--compact",
+        action="store_true",
+        help="Group evidence by source as [region_id, bbox, text] rows.",
     )
     sub.add_parser("doctor", help="Check the local CPU stack.")
     sub.add_parser("serve", help="Private bridge for the desktop preview.")
@@ -36,6 +42,11 @@ def parser():
     model.add_argument("--profile", choices=["cpu"], default="cpu")
     m = sub.add_parser("mcp", help="Start a stdio session, scoped to one directory.")
     m.add_argument("--allow-dir", required=True)
+    m.add_argument(
+        "--compact",
+        action="store_true",
+        help="Use compact JSON for both tools in this session.",
+    )
     return p
 
 
@@ -58,7 +69,7 @@ def run(args):
     if args.command == "mcp":
         from .mcp_server import serve
 
-        return asyncio.run(serve(args.allow_dir))
+        return asyncio.run(serve(args.allow_dir, compact=args.compact))
     if not args.budget.isdecimal() or len(args.budget) > 4:
         raise Error("BUDGET_INVALID", "Use an integer budget between 128 and 2000.")
     session = Session()
@@ -69,6 +80,7 @@ def run(args):
             int(args.budget),
             region_id=args.region,
             reread=args.reread,
+            compact=args.compact,
         )
     finally:
         session.close()

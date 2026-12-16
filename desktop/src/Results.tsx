@@ -6,6 +6,7 @@ import {
   ChevronDown,
   Copy,
   FileText,
+  FileSearch,
   Hash,
   LoaderCircle,
   ScanLine,
@@ -15,13 +16,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectTrigger,
-  SelectValue,
-  SelectContent,
-  SelectItem,
-} from "@/components/ui/select";
+import { Evidence, TokenBudget } from "./Evidence";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import {
   DropdownMenu,
@@ -45,6 +40,7 @@ type Props = {
   setTab: (value: string) => void;
   selected?: Selection;
   select: (s?: Selection) => void;
+  locate: (s?: Selection) => void;
   hover: string;
   onHover: (id: string) => void;
 };
@@ -107,12 +103,14 @@ export default function Results({
   setTab,
   selected,
   select,
+  locate,
   hover,
   onHover,
 }: Props) {
   const { t, copy, kind, regionCount } = useLanguage();
   const tabs = [
     ["summary", t.summary, FileText],
+    ["evidence", t.evidence, FileSearch],
     ["text", t.text, TextAlignStart],
     ["regions", t.regions, ScanLine],
     ["json", "JSON", Braces],
@@ -131,6 +129,7 @@ export default function Results({
   }, [input, question, config?.enhanced, setQuery]);
   const search = useRef<HTMLInputElement>(null);
   const summary = tab === "summary";
+  const evidence = tab === "evidence";
   const prompt = config?.enhanced ? t.ask : t.find;
   function resetQuery() {
     setQuery({ input: "", question: "" });
@@ -152,17 +151,30 @@ export default function Results({
       }
       if (e.key === "Escape") {
         if (summary && (input || question)) resetQuery();
-        else if (selected) select();
+        else if (selected) {
+          if (evidence) locate();
+          else select();
+        }
       }
     }
     window.addEventListener("keydown", keys);
     return () => window.removeEventListener("keydown", keys);
-  }, [visible, summary, input, question, selected, select, setTab]);
+  }, [
+    visible,
+    summary,
+    input,
+    question,
+    selected,
+    select,
+    setTab,
+    evidence,
+    locate,
+  ]);
 
   useEffect(() => {
     setOut(undefined);
     setQueryError(undefined);
-    if (!config) return;
+    if (!config || !summary) return;
     const controller = new AbortController();
     api<Output>(
       "/context/" + doc.image_id,
@@ -186,9 +198,9 @@ export default function Results({
         if (!controller.signal.aborted) setQueryError(errorKey(e));
       });
     return () => controller.abort();
-  }, [doc, question, budget, mode, selected, config, retry]);
+  }, [doc, question, budget, mode, selected, config, retry, summary]);
 
-  // Display and clipboard share one payload. Only summaries use the redacted output.
+  // The Evidence tab copies its own masked packet. Raw tabs are unredacted.
   function content(): [string, string] {
     switch (tab) {
       case "text":
@@ -288,156 +300,156 @@ export default function Results({
             )}
           </div>
         )}
-        <TabsContent value={tab} className="output" key={tab}>
-          {summary && (
-            <div className="summary">
-              <div className="result-title">
-                <h3>
-                  {question
-                    ? config?.enhanced
-                      ? t.results
-                      : t.matches
-                    : t.preview}
-                </h3>
-                <Select value={budget} onValueChange={setBudget}>
-                  <SelectTrigger
-                    size="sm"
-                    aria-label={t.budget}
-                    title={t.budget}
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent position="popper">
-                    {[128, 250, 500, 1000, 2000, 4000].map((n) => (
-                      <SelectItem key={n} value={String(n)}>
-                        {n} {t.tokens}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              {queryError ? (
-                <div className="warning" role="alert">
-                  {t[queryError]}
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setRetry((r) => r + 1)}
-                  >
-                    {t.retry}
-                  </Button>
+        <Evidence
+          doc={doc}
+          config={config}
+          active={evidence}
+          hover={hover}
+          onHover={onHover}
+          locate={locate}
+          selected={selected}
+        />
+        {!evidence && (
+          <TabsContent value={tab} className="output" key={tab}>
+            {summary && (
+              <div className="summary">
+                <div className="result-title">
+                  <h3>
+                    {question
+                      ? config?.enhanced
+                        ? t.results
+                        : t.matches
+                      : t.preview}
+                  </h3>
+                  <TokenBudget budget={budget} setBudget={setBudget} extended />
                 </div>
-              ) : !config ? (
-                <p className="muted">{t.notReady}</p>
-              ) : !out ? (
-                <LoaderCircle className="animate-spin" />
-              ) : (
-                <>
-                  {out.warnings?.map((w) =>
-                    notice(w, t) === t.emptyText ? null : (
-                      <p className="warning" key={w}>
-                        {notice(w, t)}
-                      </p>
-                    ),
-                  )}
-                  <Summary
-                    doc={doc}
-                    markdown={value}
-                    select={select}
-                    hover={hover}
-                    onHover={onHover}
-                  />
-                  {out.truncated && (
-                    <p className="warning">
-                      {t.truncated.replace("{id}", out.next_region ?? "—")}
-                    </p>
-                  )}
-                </>
-              )}
-            </div>
-          )}
-          {tab === "text" && <pre>{value || t.emptyText}</pre>}
-          {tab === "json" && <pre>{value}</pre>}
-          {tab === "regions" && (
-            <div className="regions">
-              {doc.regions.length === 0
-                ? t.emptyRegions
-                : doc.regions.map((r) => (
-                    <button
-                      key={r.id}
-                      className={hover === r.id ? "over" : ""}
-                      onMouseEnter={() => onHover(r.id)}
-                      onMouseLeave={() => onHover("")}
-                      onClick={() => select(r)}
+                {queryError ? (
+                  <div className="warning" role="alert">
+                    {t[queryError]}
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setRetry((r) => r + 1)}
                     >
-                      <div className="row">
-                        <small>{r.id}</small>
-                        {kind(r.role)}
-                        <div className="spacer" />
-                        OCR {r.ocr_score.toFixed(2)}
-                        <ArrowRight size={14} />
-                      </div>
-                      <strong>{r.text}</strong>
-                      <code>[{r.bbox.join(", ")}]</code>
-                    </button>
-                  ))}
-            </div>
-          )}
-        </TabsContent>
-      </Tabs>
-      {config?.mask && (
-        <p className="mask">{summary ? t.redactionHint : t.rawHint}</p>
-      )}
-      <div className="copybar">
-        {summary ? (
-          <div className="mode">
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="sm">
-                  {mode === "compact" ? t.compact : t.standard}
-                  <ChevronDown />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start">
-                {[
-                  ["compact", t.compactHint],
-                  ["standard", t.standardHint],
-                ].map(([key, name]) => (
-                  <DropdownMenuItem key={key} onSelect={() => setMode(key)}>
-                    {name}
-                    {mode === key && <Check />}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-            {out && (
-              <span>
-                ≈ {out.estimated_tokens} {t.tokens}
-              </span>
+                      {t.retry}
+                    </Button>
+                  </div>
+                ) : !config ? (
+                  <p className="muted">{t.notReady}</p>
+                ) : !out ? (
+                  <LoaderCircle className="animate-spin" />
+                ) : (
+                  <>
+                    {out.warnings?.map((w) =>
+                      notice(w, t) === t.emptyText ? null : (
+                        <p className="warning" key={w}>
+                          {notice(w, t)}
+                        </p>
+                      ),
+                    )}
+                    <Summary
+                      doc={doc}
+                      markdown={value}
+                      select={select}
+                      hover={hover}
+                      onHover={onHover}
+                    />
+                    {out.truncated && (
+                      <p className="warning">
+                        {t.truncated.replace("{id}", out.next_region ?? "—")}
+                      </p>
+                    )}
+                  </>
+                )}
+              </div>
             )}
-          </div>
-        ) : (
-          <span>{regionCount(doc.regions.length)}</span>
+            {tab === "text" && <pre>{value || t.emptyText}</pre>}
+            {tab === "json" && <pre>{value}</pre>}
+            {tab === "regions" && (
+              <div className="regions">
+                {doc.regions.length === 0
+                  ? t.emptyRegions
+                  : doc.regions.map((r) => (
+                      <button
+                        key={r.id}
+                        className={hover === r.id ? "over" : ""}
+                        onMouseEnter={() => onHover(r.id)}
+                        onMouseLeave={() => onHover("")}
+                        onClick={() => select(r)}
+                      >
+                        <div className="row">
+                          <small>{r.id}</small>
+                          {kind(r.role)}
+                          <div className="spacer" />
+                          OCR {r.ocr_score.toFixed(2)}
+                          <ArrowRight size={14} />
+                        </div>
+                        <strong>{r.text}</strong>
+                        <code>[{r.bbox.join(", ")}]</code>
+                      </button>
+                    ))}
+              </div>
+            )}
+          </TabsContent>
         )}
-        <div className="spacer" />
-        <Button
-          variant="outline"
-          title={t.imageId}
-          aria-label={t.imageId}
-          size="icon"
-          onClick={() => copy(doc.image_id)}
-        >
-          <Hash />
-        </Button>
-        <Button
-          disabled={!canCopy}
-          title={summary ? t.copySummary : label}
-          onClick={() => copy(value)}
-        >
-          <Copy />
-          {label}
-        </Button>
-      </div>
+      </Tabs>
+      {!evidence && (
+        <>
+          {config?.mask && (
+            <p className="mask">{summary ? t.redactionHint : t.rawHint}</p>
+          )}
+          <div className="copybar">
+            {summary ? (
+              <div className="mode">
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="ghost" size="sm">
+                      {mode === "compact" ? t.compact : t.standard}
+                      <ChevronDown />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start">
+                    {[
+                      ["compact", t.compactHint],
+                      ["standard", t.standardHint],
+                    ].map(([key, name]) => (
+                      <DropdownMenuItem key={key} onSelect={() => setMode(key)}>
+                        {name}
+                        {mode === key && <Check />}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                {out && (
+                  <span>
+                    ≈ {out.estimated_tokens} {t.tokens}
+                  </span>
+                )}
+              </div>
+            ) : (
+              <span>{regionCount(doc.regions.length)}</span>
+            )}
+            <div className="spacer" />
+            <Button
+              variant="outline"
+              title={t.imageId}
+              aria-label={t.imageId}
+              size="icon"
+              onClick={() => copy(doc.image_id)}
+            >
+              <Hash />
+            </Button>
+            <Button
+              disabled={!canCopy}
+              title={summary ? t.copySummary : label}
+              onClick={() => copy(value)}
+            >
+              <Copy />
+              {label}
+            </Button>
+          </div>
+        </>
+      )}
     </section>
   );
 }

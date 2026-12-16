@@ -21,6 +21,9 @@ from starlette.concurrency import run_in_threadpool
 
 from . import engines
 from .core import Pixen, doctor
+from .rank import select
+from .regions import arrange
+from .render import render_evidence
 from .schemas import BBox, Config, Error
 
 ORIGINS = [
@@ -39,6 +42,11 @@ class Query(BaseModel):
     region_id: str | None = None
     enhance: bool = False
     literal: bool = False
+
+
+class EvidenceQuery(BaseModel):
+    question: str = Field(default="", max_length=2000)
+    budget_tokens: int = Field(default=500, ge=128, le=2000)
 
 
 def create_app(secret, engine=None):
@@ -142,6 +150,21 @@ def create_app(secret, engine=None):
     @app.get("/document/{key}")
     def document(key: str):
         return store.get(key)
+
+    @app.post("/evidence/{key}")
+    def evidence(key: str, query: EvidenceQuery):
+        # Reuse the desktop OCR index and IDs. No file access or MCP session.
+        doc = store.get(key)
+        lines = arrange(doc.regions, doc.size, keep_ids=True)
+        chosen, missing = select(lines, query.question)
+        return render_evidence(
+            key,
+            chosen,
+            missing,
+            query.budget_tokens,
+            compact=True,
+            redact=store.config().mask,
+        )
 
     @app.post("/context/{key}")
     def context(key: str, query: Query):

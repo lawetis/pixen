@@ -18,7 +18,9 @@ def scan(raw, box=None):
         return arrange(engines.recognize(image), image.size)
     tile, bounds = crop(image, box)
     candidates = []
-    for row in engines.recognize(tile):
+    # Bound the width of the recognizer's aspect-ratio-normalized input.
+    single_line = tile.height <= tile.width <= 100 * tile.height
+    for row in engines.recognize(tile, single_line=single_line):
         mapped = remap(row.bbox, bounds, tile.size)
         area = overlap(box, mapped, 0) * overlap(box, mapped, 1)
         if area and row.ocr_score >= 0.65:

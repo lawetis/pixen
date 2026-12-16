@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 const command = resolve(
   process.platform === "win32" ? ".venv/Scripts/pixen.exe" : ".venv/bin/pixen",
 );
+const compact = process.argv.includes("--compact");
 const app = await createRuntime({
   servers: [
     {
@@ -12,7 +13,12 @@ const app = await createRuntime({
       command: {
         kind: "stdio",
         command,
-        args: ["mcp", "--allow-dir", resolve("examples")],
+        args: [
+          "mcp",
+          "--allow-dir",
+          resolve("examples"),
+          ...(compact ? ["--compact"] : []),
+        ],
         cwd: process.cwd(),
       },
     },
@@ -48,15 +54,22 @@ try {
     path: "terminal.png",
     question: "阻塞错误和端口是什么？",
   });
-  const original = result.evidence[0];
+  const original = compact
+    ? { region_id: result.ocr[0][0], text: result.ocr[0][2] }
+    : result.evidence[0];
   assert.match(original.text, /EADDRINUSE.*:4173/);
   const check = await call("pixen_region", {
     image_id: result.image_id,
     region_id: original.region_id,
     reread: true,
   });
-  assert.deepEqual(check.evidence[0], original);
-  assert.equal(check.evidence[1].source, "ocr_crop");
+  if (compact) {
+    assert.deepEqual(check.ocr, result.ocr);
+    assert.equal(check.crop[0][0], original.region_id);
+  } else {
+    assert.deepEqual(check.evidence[0], original);
+    assert.equal(check.evidence[1].source, "ocr_crop");
+  }
 } finally {
   await app.close();
 }

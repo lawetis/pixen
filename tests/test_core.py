@@ -253,3 +253,25 @@ def test_desktop_keyword_search_and_recents(engine, key):
         # Natural-language callers retain the original ranking fallback.
         body["literal"] = False
         assert "5173" in client.post(url, json=body).json()["markdown"]
+
+
+def test_desktop_evidence_preserves_local_ids_and_masks_before_budget(
+    engine, key, monkeypatch
+):
+    monkeypatch.setattr(engines, "recognize", lambda _: pytest.fail("must reuse OCR"))
+    path = "/evidence/" + key
+    with TestClient(create_app("random", engine)) as c:
+        assert c.post(path, json={}).status_code == 401
+        c.headers["authorization"] = "Bearer random"
+        out = c.post(path, json={"question": "What error and port?"}).json()
+        assert out["image_id"] == key
+        assert out["ocr"] == [["r2", [0, 20, 180, 39], "Error: 5173 端口冲突"]]
+        assert c.post(path, json={"budget_tokens": 2001}).status_code == 422
+        engine.store.configure(Config(mask=True))
+        packet = c.post(path, json={"budget_tokens": 128}).json()
+        assert packet["redacted"] and "[REDACTED]" in str(packet)
+        assert "me@example.com" not in str(packet)
+        assert packet["est"] == estimate(compact_json(packet)) <= 128
+        assert engine.store.get(key).regions[-1].text == "me@example.com"
+        engine.store.delete(key)
+        assert c.post(path, json={}).json()["code"] == "IMAGE_EXPIRED"

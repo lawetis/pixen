@@ -120,7 +120,7 @@
   "retention": "保存期間（時間）",
   "retentionHint": "期間や容量の上限を下げると古い履歴がすぐに削除される場合があります。",
   "mask": "機密情報をマスキング",
-  "maskHint": "概要内のメールアドレス、電話番号、キーのみをマスクします。テキスト、領域、JSON は元のままです。",
+  "maskHint": "概要と根拠のメールアドレス、電話番号、キーをマスクします。テキスト、領域、JSON タブは元のままです。",
   "mcp": "MCP 接続",
   "directory": "許可するフォルダー",
   "dirHint": "既存のローカルフォルダーの絶対パスを入力してください。",
@@ -171,5 +171,18 @@
   "rawText": "全文",
   "details": "画像情報",
   "replace": "画像を変更",
-  "shortKeys": "ショートカット"
+  "shortKeys": "ショートカット",
+  "evidence": "根拠",
+  "evidenceQuestion": "画像内のテキストについて質問…",
+  "portQuestion": "エラーとポートは？",
+  "evidenceIndex": "領域一覧",
+  "evidenceFound": "原文あり",
+  "evidenceTruncated": "一部の行が上限を超えました。上限を増やしてください。",
+  "evidenceUncertain": "認識精度が低いため、画像で確認してください。",
+  "evidencePartial": "質問の一部に該当する文字だけが見つかりました。",
+  "evidenceClipped": "画像の端で文字が切れている可能性があります。",
+  "copyMatches": "一致したテキストのみコピー",
+  "copyEvidence": "根拠をコピー",
+  "locate": "画像で確認",
+  "evidenceHint": "行をクリックすると画像上で確認できます。根拠の JSON には原文・ID・座標が含まれ、画像 ID はデスクトップ履歴専用です。"
 }

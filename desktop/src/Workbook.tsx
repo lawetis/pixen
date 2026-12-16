@@ -174,12 +174,18 @@ export function Workbook(props: Props) {
   const [hover, onHover] = useState("");
   const [tab, setTab] = useState("summary");
   const [query, setQuery] = useState({ input: "", question: "" });
-  const select = useCallback((value?: Selection) => {
+  const locate = useCallback((value?: Selection) => {
     setQuery({ input: "", question: "" });
     setSelected(value);
     onHover("");
-    setTab("summary");
   }, []);
+  const select = useCallback(
+    (value?: Selection) => {
+      locate(value);
+      setTab("summary");
+    },
+    [locate],
+  );
   const blocked = loading || !!error;
   return (
     <>
@@ -241,6 +247,7 @@ export function Workbook(props: Props) {
                   doc={active.doc}
                   query={query}
                   setQuery={setQuery}
+                  locate={locate}
                   tab={tab}
                   setTab={setTab}
                   visible={visible && !blocked}

@@ -102,6 +102,44 @@ async def smoke(home):
     async with stdio_client(params) as streams, ClientSession(*streams) as client:
         await client.initialize()
         await check(client, "region", ids, "IMAGE_EXPIRED")
+    compact_params = params.model_copy(update={"args": [*params.args, "--compact"]})
+    async with (
+        stdio_client(compact_params) as streams,
+        ClientSession(*streams) as client,
+    ):
+        await client.initialize()
+
+        async def compact(name, params):
+            response = await asyncio.wait_for(client.call_tool(name, params), 45)
+            assert not response.isError and response.structuredContent is None
+            assert len(response.content) == 1
+            block = response.content[0].text
+            data = json.loads(block)
+            assert data["est"] == estimate(block) <= params.get("budget_tokens", 500)
+            return data
+
+        answer = await compact(
+            "pixen_extract",
+            {
+                "path": "terminal.png",
+                "question": "What error and port?",
+                "budget_tokens": 128,
+            },
+        )
+        assert answer["ocr"] == [[line["region_id"], line["bbox"], line["text"]]]
+        detail = await compact(
+            "pixen_region",
+            {
+                "image_id": answer["image_id"],
+                "region_id": line["region_id"],
+                "reread": True,
+            },
+        )
+        assert (
+            detail["ocr"] == answer["ocr"] and detail["crop"][0][0] == line["region_id"]
+        )
+        await check(client, "region", ids, "IMAGE_EXPIRED")
+        print("compact extract + reread and session isolation: OK")
     assert not list(Path(home).iterdir())
     print("restart invalidates IDs; no cache files: OK")
 
