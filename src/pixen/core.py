@@ -95,6 +95,7 @@ class Pixen:
         enhance=False,
         mode="compact",
         redact=None,
+        literal=False,
     ):
         doc = self.store.get(image_id, self.scopes)
         config = self.store.config()
@@ -112,7 +113,7 @@ class Pixen:
                 raise Error("REGION_NOT_FOUND", "坐标超出原图范围")
             selected = [r for r in selected if intersects(r.bbox, bbox)]
         if not bbox or question:
-            selected = ranked(selected, question)
+            selected = ranked(selected, question, literal=literal)
         candidate = None
         warnings = []
         if enhance and not config.enhanced:

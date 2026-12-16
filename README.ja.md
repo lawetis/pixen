@@ -86,6 +86,8 @@ Windows で MCPorter 0.18.0 から同じセッション内の両ツールを呼�
 
 [Windows プレビュー](./docs/workbench.png)は Tauri 2、React、TypeScript、shadcn/ui を使用します。デスクトップの履歴は SQLite に保存され（既定 24 時間、512 MiB）、MCP からは参照できません。ローカルの Ollama 連携は任意です。初期表示は英語で、**Settings → Language** から英語、簡体字中国語、日本語を選択すると次回も保持されます。
 
+サンプルを開くか画像をドロップし、**Ctrl + F** で認識した文字列を検索します。結果をクリックすると画像上の位置を確認できます。コピー対象はタブに応じて Markdown、テキスト、領域データ、全文の JSON に切り替わります。マスキングは概要のみに適用されます。
+
 Node.js 24、pnpm 11、Rust 安定版（MSVC）、Visual Studio C++ Build Tools、WebView2 を準備してください。
 
 ```powershell

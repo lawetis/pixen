@@ -233,3 +233,23 @@ def test_authenticated_bridge(engine):
         )
         assert client.delete("/history/" + key).is_success
         assert client.get("/document/" + key).json()["code"] == "IMAGE_EXPIRED"
+
+
+def test_desktop_keyword_search_and_recents(engine, key):
+    second = engine.ingest(raw("JPEG"), "second.jpg")[0].image_id
+    with TestClient(create_app("random", engine)) as client:
+        client.headers["authorization"] = "Bearer random"
+        recent = client.get("/history", params={"limit": 1}).json()
+        assert [item["image_id"] for item in recent] == [second]
+        match = client.get("/history", params={"limit": 1, "q": "demo"}).json()
+        assert [item["image_id"] for item in match] == [key]
+        assert client.get("/history?limit=0").status_code == 422
+        assert len(client.get("/history").json()) == 2
+        body = {"question": "ERROR: 5173", "literal": True}
+        url = "/context/" + key
+        assert "端口冲突" in client.post(url, json=body).json()["markdown"]
+        body["question"] = "no such match"
+        assert "没有匹配" in client.post(url, json=body).json()["markdown"]
+        # Natural-language callers retain the original ranking fallback.
+        body["literal"] = False
+        assert "5173" in client.post(url, json=body).json()["markdown"]

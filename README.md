@@ -94,6 +94,8 @@ Median payload estimates: **68** for Pixen vs **62** for full OCR. Short setting
 
 The separate [Windows workspace](./docs/workbench.png) uses Tauri 2, React, TypeScript and shadcn/ui. It keeps desktop history in SQLite (defaults: 24 hours, 512 MiB) and supports optional local Ollama enhancement. The MCP tools cannot read that history. English is the default; **Settings → Language** remembers English, Simplified Chinese or Japanese.
 
+Open a sample or drag in a screenshot. Press **Ctrl + F** to search recognized text, then click a result to locate it in the image. The copy button follows the active tab: Markdown, plain text, region data or the full JSON document. Masking applies only to summaries.
+
 Install Node.js 24, pnpm 11, stable Rust (MSVC), Visual Studio C++ Build Tools and WebView2 after the CPU setup.
 
 ```powershell

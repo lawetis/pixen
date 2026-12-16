@@ -2,6 +2,10 @@ import { useState, useEffect } from "react";
 import { toast } from "sonner";
 import {
   History,
+  ArrowDownWideNarrow,
+  ArrowUpWideNarrow,
+  X,
+  Save,
   Languages,
   Trash2,
   Search,
@@ -59,9 +63,11 @@ function Thumbnail({ id }: { id: string }) {
 }
 export function HistoryPage({
   open,
+  hours,
   onDelete,
   onBack,
 }: {
+  hours?: number;
   open: (key: string) => void;
   onDelete: (key?: string) => void;
   onBack: () => void;
@@ -70,9 +76,13 @@ export function HistoryPage({
   const [list, setList] = useState<Entry[]>([]),
     [query, setQuery] = useState(""),
     [remove, setRemove] = useState<string>();
+  const [oldest, setOldest] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [refresh, reload] = useState(0),
     [busy, setBusy] = useState(true);
   useEffect(() => {
+    setBusy(true);
+    setFailed(false);
     const controller = new AbortController();
     const timer = setTimeout(
       () =>
@@ -82,11 +92,18 @@ export function HistoryPage({
           undefined,
           controller.signal,
         )
-          .then(setList)
-          .catch((e) => {
-            if (!controller.signal.aborted) toast.error(t[errorKey(e)]);
+          .then((items) => {
+            if (!controller.signal.aborted) setList(items);
           })
-          .finally(() => setBusy(false)),
+          .catch((e) => {
+            if (!controller.signal.aborted) {
+              setFailed(true);
+              toast.error(t[errorKey(e)]);
+            }
+          })
+          .finally(() => {
+            if (!controller.signal.aborted) setBusy(false);
+          }),
       150,
     );
     return () => {
@@ -95,6 +112,7 @@ export function HistoryPage({
     };
   }, [query, refresh, t]);
   async function confirm() {
+    if (remove === undefined || (remove === "" && query)) return;
     try {
       await api("/history" + (remove ? "/" + remove : ""), "DELETE");
       onDelete(remove);
@@ -108,37 +126,72 @@ export function HistoryPage({
     <main className="page">
       <div className="wrap">
         <div className="page-head">
-          <h1>{t.history}</h1>
-          <div className="spacer" />
-          <div className="search">
-            <Search />
-            <Input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={t.searchHistory}
-            />
+          <div>
+            <h1>{t.history}</h1>
+            {hours && <p>{t.historyHint.replace("{hours}", String(hours))}</p>}
           </div>
+          <div className="spacer" />
           <Button
             variant="outline"
-            disabled={!list.length}
+            disabled={!list.length || busy || failed || !!query}
             onClick={() => setRemove("")}
           >
             <Trash2 />
             {t.clearHistory}
           </Button>
         </div>
-        <div className="panel">
-          {!list.length ? (
+        <div className="history-tools">
+          <div className="search">
+            <Search />
+            <Input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={t.searchHistory}
+              aria-label={t.searchHistory}
+            />
+            {query && (
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                onClick={() => setQuery("")}
+                title={t.resetSearch}
+              >
+                <X />
+              </Button>
+            )}
+          </div>
+          <Button variant="ghost" onClick={() => setOldest(!oldest)}>
+            {oldest ? <ArrowUpWideNarrow /> : <ArrowDownWideNarrow />}
+            {oldest ? t.oldest : t.newest}
+          </Button>
+        </div>
+        <div className="panel" aria-busy={busy}>
+          {failed ? (
+            <div className="center no-records">
+              <History />
+              <h3>{t.serviceFailed}</h3>
+              <Button variant="outline" onClick={() => reload((n) => n + 1)}>
+                {t.retry}
+              </Button>
+            </div>
+          ) : !list.length ? (
             <div className="center no-records">
               <History />
               <h3>{busy ? t.reading : query ? t.noResults : t.noHistory}</h3>
-              <Button variant="outline" onClick={onBack}>
-                {t.goBack}
-                <ArrowRight />
-              </Button>
+              {!busy &&
+                (query ? (
+                  <Button variant="outline" onClick={() => setQuery("")}>
+                    {t.resetSearch}
+                  </Button>
+                ) : (
+                  <Button variant="outline" onClick={onBack}>
+                    {t.goBack}
+                    <ArrowRight />
+                  </Button>
+                ))}
             </div>
           ) : (
-            list.map((item) => (
+            (oldest ? [...list].reverse() : list).map((item) => (
               <div key={item.image_id} className="record">
                 <button onClick={() => open(item.image_id)}>
                   <Thumbnail id={item.image_id} />
@@ -155,7 +208,9 @@ export function HistoryPage({
                       timeStyle: "short",
                     })}
                   </time>
-                  <span className="tag">
+                  <span
+                    className={item.warnings.length ? "tag partial" : "tag"}
+                  >
                     {item.warnings.length ? t.partial : t.done}
                   </span>
                 </button>
@@ -184,6 +239,11 @@ export function HistoryPage({
               {remove ? t.deleteTitle : t.clearTitle}
             </AlertDialogTitle>
             <AlertDialogDescription>
+              {remove && (
+                <strong className="block break-all">
+                  {list.find((item) => item.image_id === remove)?.name}
+                </strong>
+              )}
               {remove ? t.deleteHint : t.clearHint}
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -202,25 +262,43 @@ export function HistoryPage({
 export function SettingsPage({
   status,
   update,
+  draft,
+  setCfg,
 }: {
+  draft?: Settings;
+  setCfg: (cfg?: Settings) => void;
   status?: Status;
   update: (s: Status) => void;
 }) {
   const { t, copy } = useLanguage();
-  const [draft, setCfg] = useState<Settings>(),
-    [busy, setBusy] = useState(false),
+  const [busy, setBusy] = useState(false),
     [show, setShow] = useState(false);
   const cfg = draft ?? status?.config;
+  const dirty =
+    !!draft &&
+    !!status &&
+    JSON.stringify(draft) !== JSON.stringify(status.config);
+  const invalid =
+    cfg &&
+    (!Number.isInteger(cfg.cache_mib) ||
+    cfg.cache_mib < 1 ||
+    cfg.cache_mib > 8192
+      ? t.invalidCache
+      : !Number.isInteger(cfg.ttl_hours) ||
+          cfg.ttl_hours < 1 ||
+          cfg.ttl_hours > 720
+        ? t.invalidHours
+        : "");
   function field<K extends keyof Settings>(key: K, value: Settings[K]) {
     if (cfg) setCfg({ ...cfg, [key]: value });
   }
   async function save() {
-    if (!cfg || !status) return;
+    if (!cfg || !status || !dirty || invalid || busy) return;
     setBusy(true);
     try {
       const config = await api<Settings>("/settings", "PUT", cfg);
       update({ ...status, config });
-      setCfg(config);
+      setCfg(undefined);
       toast.success(t.saved);
     } catch (e) {
       toast.error(t[errorKey(e)]);
@@ -248,10 +326,28 @@ export function SettingsPage({
         <div className="page-head">
           <h1>{t.settings}</h1>
           <div className="spacer" />
-          <Button onClick={save} disabled={!status || busy}>
+          {dirty && (
+            <>
+              <span className="dirty">{t.unsaved}</span>
+              <Button
+                variant="outline"
+                onClick={() => setCfg(undefined)}
+                disabled={busy}
+              >
+                {t.discard}
+              </Button>
+            </>
+          )}
+          <Button onClick={save} disabled={!dirty || busy || !!invalid}>
+            <Save />
             {t.save}
           </Button>
         </div>
+        {invalid && (
+          <p className="warning" role="alert">
+            {invalid}
+          </p>
+        )}
         <section className="panel language-settings">
           <div className="setting">
             <div>
@@ -265,7 +361,7 @@ export function SettingsPage({
           </div>
         </section>
         {status && cfg && (
-          <>
+          <fieldset disabled={busy}>
             <div className="panel">
               <h2>
                 <Cpu />
@@ -389,7 +485,10 @@ export function SettingsPage({
                   onChange={(e) => field("directory", e.target.value)}
                 />
               </label>
-              {status.config.directory && <pre>{settings}</pre>}
+              {status.config.directory &&
+                cfg.directory === status.config.directory && (
+                  <pre>{settings}</pre>
+                )}
               <div className="setting">
                 <p>{t.mcpHint}</p>
                 <Button
@@ -406,7 +505,7 @@ export function SettingsPage({
                 </Button>
               </div>
             </div>
-          </>
+          </fieldset>
         )}
       </div>
     </main>

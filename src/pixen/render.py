@@ -97,20 +97,24 @@ def render(
     return result
 
 
-def ranked(regions, question=""):
+def ranked(regions, question="", *, literal=False):
     terms = re.findall(r"[a-z0-9_.-]+|[\u4e00-\u9fff]{1,2}", question.casefold())
 
     def score(r):
         hits = sum(1 for word in terms if word in r.text.casefold())
         return (hits, bool(ERRORS.search(r.text)), bool(re.search(r"\d", r.text)))
 
-    ordered = sorted(regions, key=score, reverse=True)
-    if not terms or len(ordered) < 2:
-        return ordered
-    hits = [r for r in ordered if score(r)[0]]
-    # Without a literal match, keep the heading alongside salient OCR.
-    if not hits:
-        return [regions[0], *[r for r in ordered if r is not regions[0]][:3]]
+    if literal and question:
+        # Desktop keyword searches must not label fallback rows as matches.
+        hits = [r for r in regions if question.casefold() in r.text.casefold()]
+    else:
+        ordered = sorted(regions, key=score, reverse=True)
+        if not terms or len(ordered) < 2:
+            return ordered
+        hits = [r for r in ordered if score(r)[0]]
+        # For natural-language questions, preserve the heading and salient OCR.
+        if not hits:
+            return [regions[0], *[r for r in ordered if r is not regions[0]][:3]]
 
     # A short label can refer to a value below it (KPI cards) or to its
     # right (rows). OCR reading order alone mixes adjacent columns.

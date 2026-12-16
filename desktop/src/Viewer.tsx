@@ -33,18 +33,34 @@ export function Viewer({ doc, url, selected, select, hover, onHover }: Props) {
   useEffect(() => {
     const el = surface.current!;
     const observer = new ResizeObserver(([e]) => {
-      if (!e.contentRect.width) return;
+      if (e.contentRect.width <= 56 || e.contentRect.height <= 56) return;
       setScale(
         Math.min(
-          (e.contentRect.width - 56) / width,
-          (e.contentRect.height - 56) / height,
+          (e.contentRect.width - 8) / width,
+          (e.contentRect.height - 8) / height,
           1,
         ),
       );
     });
     observer.observe(el);
-    return () => observer.disconnect();
+    function zoomWheel(e: WheelEvent) {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      changeZoom(e.deltaY < 0 ? 1.2 : 1 / 1.2, e);
+    }
+    el.addEventListener("wheel", zoomWheel, { passive: false });
+    return () => {
+      el.removeEventListener("wheel", zoomWheel);
+      observer.disconnect();
+    };
   }, [width, height]);
+  // Keep the point under the mouse fixed as the scrollable canvas grows.
+  const anchor = useRef<{
+    x: number;
+    y: number;
+    left: number;
+    top: number;
+  } | null>(null);
   const ratio = scale * zoom;
   function point(e: PointerEvent) {
     const p = e.currentTarget.getBoundingClientRect();
@@ -61,21 +77,69 @@ export function Viewer({ doc, url, selected, select, hover, onHover }: Props) {
       height: (h - y) * ratio,
     };
   }
-  function changeZoom(factor: number) {
+  function changeZoom(factor: number, event?: WheelEvent) {
+    const el = surface.current;
+    const frame = el?.firstElementChild;
+    if (el && frame) {
+      const view = el.getBoundingClientRect(),
+        image = frame.getBoundingClientRect();
+      const left = event ? event.clientX - view.left : el.clientWidth / 2;
+      const top = event ? event.clientY - view.top : el.clientHeight / 2;
+      anchor.current = {
+        left,
+        top,
+        x: Math.min(
+          1,
+          Math.max(0, (left + view.left - image.left) / image.width),
+        ),
+        y: Math.min(
+          1,
+          Math.max(0, (top + view.top - image.top) / image.height),
+        ),
+      };
+    }
     setZoom((z) => Math.max(0.4, Math.min(6, z * factor)));
   }
+  useEffect(() => {
+    if (!draw) return;
+    function stop(e: KeyboardEvent) {
+      if (
+        e.defaultPrevented ||
+        e.key !== "Escape" ||
+        !surface.current?.offsetWidth ||
+        document.querySelector('[role="dialog"],[role="alertdialog"]')
+      )
+        return;
+      e.preventDefault();
+      start.current = null;
+      setDraft(undefined);
+      setDraw(false);
+    }
+    document.addEventListener("keydown", stop);
+    return () => document.removeEventListener("keydown", stop);
+  }, [draw]);
+  useEffect(() => {
+    const el = surface.current;
+    if (!el) return;
+    const point = anchor.current;
+    if (point) {
+      anchor.current = null;
+      el.scrollTo({
+        left: 20 + width * ratio * point.x - point.left,
+        top: 20 + height * ratio * point.y - point.top,
+      });
+      return;
+    }
+    if (!selected) return;
+    const [x, y, x2, y2] = selected.bbox;
+    el.scrollTo({
+      left: 20 + ((x + x2) * ratio) / 2 - el.clientWidth / 2,
+      top: 20 + ((y + y2) * ratio) / 2 - el.clientHeight / 2,
+    });
+  }, [selected, ratio, width, height]);
   return (
-    <>
-      <div
-        className="viewport"
-        ref={surface}
-        onWheel={(e) => {
-          if (e.ctrlKey) {
-            e.preventDefault();
-            changeZoom(e.deltaY < 0 ? 1.2 : 1 / 1.2);
-          }
-        }}
-      >
+    <div className="canvas">
+      <div className="viewport" ref={surface}>
         <div
           className="frame"
           style={{
@@ -84,8 +148,9 @@ export function Viewer({ doc, url, selected, select, hover, onHover }: Props) {
             cursor: draw ? "crosshair" : "default",
           }}
           onPointerDown={(e) => {
+            if (e.button !== 0) return;
             if (!draw) {
-              if (e.target === e.currentTarget) select();
+              if (selected && e.target === e.currentTarget) select();
               return;
             }
             start.current = point(e);
@@ -123,6 +188,8 @@ export function Viewer({ doc, url, selected, select, hover, onHover }: Props) {
               (boxes || hot) && (
                 <button
                   title={r.id + " · " + r.text}
+                  aria-label={r.id + " · " + r.text}
+                  aria-pressed={r.id === selected?.id}
                   key={r.id}
                   className={"region " + (hot ? "hot" : "")}
                   style={{
@@ -131,7 +198,7 @@ export function Viewer({ doc, url, selected, select, hover, onHover }: Props) {
                   }}
                   onMouseEnter={() => onHover(r.id)}
                   onMouseLeave={() => onHover("")}
-                  onClick={() => select(r)}
+                  onClick={() => select(selected?.id === r.id ? undefined : r)}
                 />
               )
             );
@@ -181,6 +248,7 @@ export function Viewer({ doc, url, selected, select, hover, onHover }: Props) {
         <Button
           variant="ghost"
           size="icon-sm"
+          disabled={zoom <= 0.4}
           title={t.zoomOut}
           onClick={() => changeZoom(1 / 1.2)}
         >
@@ -190,6 +258,7 @@ export function Viewer({ doc, url, selected, select, hover, onHover }: Props) {
         <Button
           variant="ghost"
           size="icon-sm"
+          disabled={zoom >= 6}
           title={t.zoomIn}
           onClick={() => changeZoom(1.2)}
         >
@@ -199,11 +268,14 @@ export function Viewer({ doc, url, selected, select, hover, onHover }: Props) {
           variant="ghost"
           size="icon-sm"
           title={t.fit}
-          onClick={() => setZoom(1)}
+          onClick={() => {
+            anchor.current = null;
+            setZoom(1);
+          }}
         >
           <Scan />
         </Button>
       </div>
-    </>
+    </div>
   );
 }

@@ -3,16 +3,15 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   PanelsTopLeft,
+  PanelLeft,
+  Image,
   History,
   Settings2,
   Keyboard,
   Minus,
   Square,
   X,
-  ShieldCheck,
-  Clock3,
-  Layers3,
-  Cpu,
+  CircleAlert,
   RefreshCw,
 } from "lucide-react";
 import { Toaster, toast } from "sonner";
@@ -29,6 +28,8 @@ import {
   picture,
   type Doc,
   type Status,
+  type Settings,
+  type Entry,
   native,
   reset,
   screenshot,
@@ -69,6 +70,7 @@ export default function App() {
     [t.importImage, "Ctrl + O"],
     [t.pasteImage, "Ctrl + V"],
     [t.capture, "Ctrl + Shift + X"],
+    [t.searchShortcut, "Ctrl + F"],
     [t.escapeHint, "Esc"],
     [t.showHelp, "?"],
   ];
@@ -80,7 +82,43 @@ export default function App() {
     [status, setStatus] = useState<Status>(),
     [failureKey, setFailure] = useState<MessageKey>();
   const failure = failureKey ? t[failureKey] : "";
-  const [tokens, setTokens] = useState<number>();
+  const [draft, setDraft] = useState<Settings>();
+  const [recent, setRecent] = useState<Entry[]>([]);
+  const [revision, refresh] = useState(0);
+  const [compact, setCompact] = useState(false);
+  const [viewport, setViewport] = useState(window.innerWidth);
+  useEffect(() => {
+    const resize = () => setViewport(window.innerWidth);
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, []);
+  const narrow =
+    viewport <= 900 || (viewport <= 1080 && !!active && page === 0);
+  function refreshHistory() {
+    refresh((n) => n + 1);
+  }
+  useEffect(() => {
+    if (!status) {
+      setRecent([]);
+      return;
+    }
+    const controller = new AbortController();
+    function load() {
+      api<Entry[]>("/history?limit=6", "GET", undefined, controller.signal)
+        .then((items) => {
+          if (!controller.signal.aborted) setRecent(items);
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setRecent([]);
+        });
+    }
+    load();
+    window.addEventListener("focus", load);
+    return () => {
+      controller.abort();
+      window.removeEventListener("focus", load);
+    };
+  }, [status, revision]);
   const input = useRef<HTMLInputElement>(null),
     flight = useRef("");
   const [error, setError] = useState<MessageKey>();
@@ -114,12 +152,11 @@ export default function App() {
   }
   function clear() {
     setActive(undefined);
-    setTokens(undefined);
     setError(undefined);
   }
   async function openImage(file: Blob | string, name?: string) {
     if (flight.current) return;
-    if (!status?.cpu_ready) {
+    if (!status || (!status.cpu_ready && typeof file !== "string")) {
       toast.error(failure || t.notReady);
       return;
     }
@@ -149,7 +186,7 @@ export default function App() {
         cached = result.cached;
       }
       if (flight.current === id) {
-        setTokens(undefined);
+        refreshHistory();
         setActive({
           doc: { ...doc, name: name || doc.name },
           url: URL.createObjectURL(blob),
@@ -157,7 +194,10 @@ export default function App() {
         });
       }
     } catch (e) {
-      if (flight.current === id) setError(errorKey(e));
+      if (flight.current === id) {
+        setError(errorKey(e));
+        if (typeof file === "string") refreshHistory();
+      }
     } finally {
       if (flight.current === id) {
         flight.current = "";
@@ -166,7 +206,11 @@ export default function App() {
     }
   }
   async function capture() {
-    if (!status || flight.current) return;
+    if (flight.current) return;
+    if (!status?.cpu_ready) {
+      toast.error(failure || t.notReady);
+      return;
+    }
     try {
       await openImage(await screenshot(), t.captureFile);
     } catch (e) {
@@ -189,7 +233,11 @@ export default function App() {
     function key(e: KeyboardEvent) {
       if (document.querySelector('[role="dialog"],[role="alertdialog"]'))
         return;
-      if (e.key === "Escape" && flight.current) cancel();
+      if (e.key === "Escape" && flight.current) {
+        e.preventDefault();
+        cancel();
+        return;
+      }
       if (
         e.target instanceof HTMLInputElement ||
         e.target instanceof HTMLTextAreaElement
@@ -208,6 +256,12 @@ export default function App() {
       }
     }
     function pasted(e: ClipboardEvent) {
+      if (
+        document.querySelector('[role="dialog"],[role="alertdialog"]') ||
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement
+      )
+        return;
       const f = e.clipboardData?.files[0];
       if (f?.type.startsWith("image/")) {
         e.preventDefault();
@@ -235,9 +289,34 @@ export default function App() {
     };
   }, [status, failure, t]);
   const loaded = !!status?.cpu_ready;
+  function navItem(index: number) {
+    const [label, Icon] = pages[index];
+    return (
+      <button
+        title={label}
+        aria-label={label}
+        aria-current={page === index ? "page" : undefined}
+        onClick={() => setPage(index)}
+      >
+        <Icon />
+        <span>{label}</span>
+      </button>
+    );
+  }
+  const health = loaded
+    ? t.ready
+    : failure
+      ? t.offline
+      : status
+        ? t.missing
+        : t.loading;
   return (
     <div
-      className="app"
+      className={[
+        "app",
+        narrow ? "rail" : compact ? "compact" : "",
+        native ? "native" : "",
+      ].join(" ")}
       onDragOver={(e) => {
         e.preventDefault();
         if (e.dataTransfer.types.includes("Files")) setDrag(true);
@@ -252,122 +331,141 @@ export default function App() {
         if (file) void openImage(file, file.name);
       }}
     >
-      <header className="top" data-tauri-drag-region>
-        <div className="brand" data-tauri-drag-region>
+      <aside className="sidebar">
+        <header className="brand" data-tauri-drag-region>
           <img src="/logo.svg" alt="" />
-          Pixen
-        </div>
+          <span data-tauri-drag-region>Pixen</span>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            title={t.toggleSidebar}
+            aria-label={t.toggleSidebar}
+            aria-expanded={!compact}
+            onClick={() => setCompact(!compact)}
+          >
+            <PanelLeft />
+          </Button>
+        </header>
         <nav>
-          {pages.map(([label, Icon], i) => (
-            <button
-              key={label}
-              aria-current={page === i ? "page" : undefined}
-              onClick={() => setPage(i)}
-            >
-              <Icon />
-              {label}
-            </button>
-          ))}
+          {navItem(0)}
+          {navItem(1)}
         </nav>
+        {recent.length > 0 && (
+          <div className="recent">
+            <h3>{t.recent}</h3>
+            {recent.map((item) => (
+              <button
+                key={item.image_id}
+                title={item.name}
+                aria-label={t.recent + ": " + item.name}
+                disabled={!!job}
+                aria-current={
+                  active?.doc.image_id === item.image_id && page === 0
+                    ? "true"
+                    : undefined
+                }
+                onClick={() =>
+                  active?.doc.image_id === item.image_id
+                    ? setPage(0)
+                    : openImage(item.image_id)
+                }
+              >
+                <Image />
+                <span className="truncate">{item.name}</span>
+              </button>
+            ))}
+          </div>
+        )}
         <div className="spacer" data-tauri-drag-region />
+        <nav>
+          <button
+            aria-label={t.shortcuts}
+            title={t.shortcuts + " (?)"}
+            onClick={() => setHelp(true)}
+          >
+            <Keyboard />
+            <span>{t.shortKeys}</span>
+            <kbd>?</kbd>
+          </button>
+          {navItem(2)}
+        </nav>
         <button
           className="health"
-          title={failure || t.checkSettings}
+          aria-label={health}
+          title={health + " · " + t.checkSettings}
           onClick={() => setPage(2)}
         >
           <i className={loaded ? "online" : ""} />
-          {loaded
-            ? t.ready
-            : failure
-              ? t.offline
-              : status
-                ? t.missing
-                : t.loading}
+          <div>
+            <strong>{health}</strong>
+            <span>RapidOCR · CPU</span>
+          </div>
         </button>
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          className="keys"
-          aria-label={t.shortcuts}
-          title={t.shortcuts + " (?)"}
-          onClick={() => setHelp(true)}
-        >
-          <Keyboard />
-        </Button>
-        <WindowControls />
-      </header>
-      <input
-        ref={input}
-        type="file"
-        accept="image/png,image/jpeg,image/webp"
-        hidden
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          if (file) void openImage(file, file.name);
-          e.target.value = "";
-        }}
-      />
-      {failure && (
-        <div className="warning">
-          {failure}
-          <Button size="sm" variant="outline" onClick={check}>
-            <RefreshCw />
-            {t.retry}
-          </Button>
-        </div>
-      )}
-      <main
-        className={page === 0 ? "work" : "page"}
-        style={page === 0 ? undefined : { display: "none" }}
-      >
-        <Workbook
-          key={active?.url || "empty"}
-          active={active}
-          loading={!!job}
-          cancel={cancel}
-          clear={clear}
-          error={error ? t[error] : ""}
-          dismiss={() => setError(undefined)}
-          choose={() => input.current?.click()}
-          paste={paste}
-          capture={capture}
-          open={openImage}
-          setTokens={setTokens}
-          config={status?.config}
-        />
-      </main>
-      {page === 1 && (
-        <HistoryPage
-          open={openImage}
-          onDelete={(key) => {
-            if (!key || key === active?.doc.image_id) clear();
+      </aside>
+      <div className="stage">
+        {native && (
+          <header className="titlebar" data-tauri-drag-region>
+            <WindowControls />
+          </header>
+        )}
+        <input
+          ref={input}
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          hidden
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) void openImage(file, file.name);
+            e.target.value = "";
           }}
-          onBack={() => setPage(0)}
         />
-      )}
-      {page === 2 && <SettingsPage status={status} update={setStatus} />}
-      <footer className="statusline">
-        <span>
-          <Cpu />
-          RapidOCR <b>·</b> CPU
-        </span>
-        <em />
-        <span>
-          <Clock3 />
-          {active ? active.doc.elapsed_ms + " ms" : "— ms"}
-        </span>
-        <em />
-        <span>
-          <Layers3 />
-          {tokens === undefined ? "—" : "≈ " + tokens} {t.tokens}
-        </span>
-        {active?.cached && <span>{t.cacheHit}</span>}
-        <div className="spacer" />
-        <span>
-          <ShieldCheck />
-          {t.localOnly}
-        </span>
-      </footer>
+        {(failure || (status && !loaded)) && (
+          <div className="warning" role="alert">
+            <CircleAlert size={17} />
+            {failure || t.cpuMissing}
+            <Button size="sm" variant="outline" onClick={check}>
+              <RefreshCw />
+              {t.retry}
+            </Button>
+          </div>
+        )}
+        <main className="work" hidden={page !== 0}>
+          <Workbook
+            key={active?.url || "empty"}
+            active={active}
+            visible={page === 0}
+            loading={!!job}
+            cancel={cancel}
+            clear={clear}
+            error={error ? t[error] : ""}
+            dismiss={() => setError(undefined)}
+            choose={() => input.current?.click()}
+            paste={paste}
+            capture={capture}
+            open={openImage}
+            config={status?.config}
+          />
+        </main>
+        {page === 1 && (
+          <HistoryPage
+            hours={status?.config.ttl_hours}
+            open={openImage}
+            onDelete={(key) => {
+              refreshHistory();
+              if (!key || key === active?.doc.image_id) clear();
+            }}
+            onBack={() => setPage(0)}
+          />
+        )}
+        {page === 2 && (
+          <SettingsPage
+            status={status}
+            update={setStatus}
+            draft={draft}
+            setCfg={setDraft}
+          />
+        )}
+      </div>
       {drag && <div className="drop">{t.release}</div>}
       <Dialog open={help} onOpenChange={setHelp}>
         <DialogContent className="max-w-sm" closeLabel={t.close}>

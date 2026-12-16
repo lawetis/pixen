@@ -86,6 +86,8 @@ Pixen 与完整 OCR 的载荷估算中位数分别为 **68 和 62**，终端子�
 
 [Windows 工作台](./docs/workbench.png)采用 Tauri 2、React、TypeScript 和 shadcn/ui。桌面历史独立保存在 SQLite，默认保留 24 小时、上限 512 MiB；可选本地 Ollama 增强。MCP 无权读取桌面历史。首次使用默认英文，在 **Settings → Language** 切换并记住英文、简体中文或日语。
 
+点击示例或拖入截图，按 **Ctrl + F** 查找原文，点击结果即可在图中定位。复制按钮会随标签切换，分别复制 Markdown 摘要、原文、区域数据或完整 JSON。敏感字段遮盖仅适用于摘要。
+
 准备 Node.js 24、pnpm 11、Rust 稳定版（MSVC）、Visual Studio C++ 生成工具和 WebView2 后运行：
 
 ```powershell

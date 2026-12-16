@@ -13,6 +13,7 @@ from typing import Literal
 
 import uvicorn
 from fastapi import FastAPI, Request, Response
+from fastapi import Query as QueryParam
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
@@ -37,6 +38,7 @@ class Query(BaseModel):
     bbox: BBox | None = None
     region_id: str | None = None
     enhance: bool = False
+    literal: bool = False
 
 
 def create_app(secret, engine=None):
@@ -110,8 +112,8 @@ def create_app(secret, engine=None):
         return cfg
 
     @app.get("/history")
-    def history(q: str = ""):
-        return store.history(q)
+    def history(q: str = "", limit: int | None = QueryParam(None, ge=1)):
+        return store.history(q, limit)
 
     @app.delete("/history")
     def clear():

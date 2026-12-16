@@ -134,12 +134,14 @@ class Store:
                 con.execute("UPDATE images SET bytes=bytes+? WHERE id=?", (length, key))
                 self.prune(con, cfg)
 
-    def history(self, search=""):
+    def history(self, search="", limit=None):
         result = []
         with self.connect() as con:
             con.execute("DELETE FROM images WHERE expires<=?", (time.time(),))
+            # Recents need just a few rows; avoid decoding every OCR document.
+            sql = "SELECT document,expires FROM images ORDER BY created DESC, id"
             for value, expiry in con.execute(
-                "SELECT document,expires FROM images ORDER BY created DESC"
+                sql + " LIMIT ?", (limit if limit and not search else -1,)
             ):
                 data = json.loads(value)
                 regions = data.pop("regions")
@@ -152,6 +154,8 @@ class Store:
                     result.append(
                         dict(**{**data, "expires_at": expiry}, count=len(regions))
                     )
+                    if limit and len(result) == limit:
+                        break
         return result
 
     def delete(self, key=None):
