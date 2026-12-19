@@ -2,7 +2,7 @@
   "mcpServers": {
     "pixen": {
       "command": "D:/code/pixen/.venv/Scripts/pixen.exe",
-      "args": ["mcp", "--allow-dir", "D:/code/pixen/examples"]
+      "args": ["mcp", "--allow-dir", "D:/code/pixen/examples", "--compact"]
     }
   }
 }

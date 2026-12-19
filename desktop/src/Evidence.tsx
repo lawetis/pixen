@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
   Copy,
   FileSearch,
   LoaderCircle,
   MapPin,
+  ScanSearch,
   Search,
   X,
 } from "lucide-react";
@@ -18,7 +19,7 @@ import {
   SelectItem,
 } from "@/components/ui/select";
 import { TabsContent } from "@/components/ui/tabs";
-import { api, type Doc, type Box, type Settings } from "./lib/api";
+import { api, picture, type Doc, type Box, type Settings } from "./lib/api";
 import { errorKey } from "./lib/feedback";
 import { useLanguage, type MessageKey } from "./lib/language";
 import type { Selection } from "./Viewer";
@@ -27,10 +28,18 @@ type Packet = {
   image_id: string;
   status: "ok" | "unknown" | "partial";
   ocr: [string, Box, string][];
+  crop?: [string, Box, string][];
   unknowns?: string[];
   truncated?: boolean;
   redacted?: boolean;
   est: number;
+};
+
+type CropState = {
+  loading?: boolean;
+  packet?: Packet;
+  url?: string;
+  error?: MessageKey;
 };
 
 type Props = {
@@ -95,6 +104,8 @@ export function Evidence({
     packet?: Packet;
     error?: MessageKey;
   }>();
+  const [crops, setCrops] = useState<Record<string, CropState>>({});
+  const cropUrls = useRef<string[]>([]);
   const full = useMemo(
     () => plainTokens(doc.regions.map((r) => r.text).join("\n")),
     [doc],
@@ -109,6 +120,49 @@ export function Evidence({
   ]);
   const current = ready && response?.key === key ? response : undefined;
   const packet = current?.packet;
+
+  useEffect(() => {
+    return () => {
+      for (const url of cropUrls.current) URL.revokeObjectURL(url);
+      cropUrls.current = [];
+    };
+  }, [doc.image_id]);
+
+  useEffect(() => {
+    setCrops({});
+  }, [doc.image_id, budget, config?.mask]);
+
+  async function rereadRegion(id: string) {
+    setCrops((prev) => ({
+      ...prev,
+      [id]: { ...prev[id], loading: true, error: undefined },
+    }));
+    try {
+      const [rereadPacket, blob] = await Promise.all([
+        api<Packet>("/evidence/" + doc.image_id + "/reread", "POST", {
+          region_id: id,
+          budget_tokens: Number(budget),
+        }),
+        picture(
+          "/evidence/" +
+            doc.image_id +
+            "/crop?region_id=" +
+            encodeURIComponent(id),
+        ),
+      ]);
+      const url = URL.createObjectURL(blob);
+      cropUrls.current.push(url);
+      setCrops((prev) => ({
+        ...prev,
+        [id]: { loading: false, packet: rereadPacket, url },
+      }));
+    } catch (error) {
+      setCrops((prev) => ({
+        ...prev,
+        [id]: { loading: false, error: errorKey(error) },
+      }));
+    }
+  }
   useEffect(() => {
     if (!active || !ready) return;
     const ctrl = new AbortController();
@@ -241,26 +295,102 @@ export function Evidence({
               <span>{regionCount(packet.ocr.length)}</span>
             </div>
             {note && <p className="warning">{note}</p>}
-            {packet.ocr.map(([id, bbox, text]) => (
-              <button
-                key={id}
-                className={"evidence-row " + (hover === id ? "over" : "")}
-                aria-pressed={selected?.id === id}
-                title={t.locate}
-                onMouseEnter={() => onHover(id)}
-                onMouseLeave={() => onHover("")}
-                onClick={() =>
-                  locate(selected?.id === id ? undefined : { id, bbox })
-                }
-              >
-                <small>{id}</small>
-                <span>
-                  {text}
-                  <code>[{bbox.join(", ")}]</code>
-                </span>
-                <MapPin />
-              </button>
-            ))}
+            {packet.ocr.map(([id, bbox, text]) => {
+              const item = crops[id];
+              const cropRow = item?.packet?.crop?.[0];
+              const conflict =
+                item?.packet?.unknowns?.includes("conflicting_readings") ??
+                false;
+              const cropMissing =
+                item?.packet?.unknowns?.includes("no_crop_evidence") ?? false;
+              return (
+                <div key={id} className="evidence-item">
+                  <div className="evidence-row-wrap">
+                    <button
+                      className={"evidence-row " + (hover === id ? "over" : "")}
+                      aria-pressed={selected?.id === id}
+                      title={t.locate}
+                      onMouseEnter={() => onHover(id)}
+                      onMouseLeave={() => onHover("")}
+                      onClick={() =>
+                        locate(selected?.id === id ? undefined : { id, bbox })
+                      }
+                    >
+                      <small>{id}</small>
+                      <span>
+                        {text}
+                        <code>[{bbox.join(", ")}]</code>
+                      </span>
+                      <MapPin />
+                    </button>
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      className="reread-btn"
+                      title={t.rereadRegion}
+                      aria-label={t.rereadRegion + " " + id}
+                      disabled={item?.loading}
+                      onClick={() => void rereadRegion(id)}
+                    >
+                      {item?.loading ? (
+                        <LoaderCircle className="animate-spin" />
+                      ) : (
+                        <ScanSearch />
+                      )}
+                    </Button>
+                  </div>
+                  {item && !item.loading && (
+                    <div className="evidence-crop">
+                      {item.error ? (
+                        <p className="warning" role="alert">
+                          {t[item.error]}
+                        </p>
+                      ) : (
+                        <>
+                          {item.url && (
+                            <img
+                              src={item.url}
+                              alt={t.cropReading + " " + id}
+                              className="crop-preview"
+                            />
+                          )}
+                          <div className="crop-meta">
+                            <span
+                              className={
+                                conflict || cropMissing ? "tag partial" : "tag"
+                              }
+                            >
+                              {t.cropReading}
+                            </span>
+                            {cropRow ? (
+                              <span className="crop-text">
+                                {cropRow[2]}
+                                <code>[{cropRow[1].join(", ")}]</code>
+                              </span>
+                            ) : (
+                              <span className="muted">{t.cropEmpty}</span>
+                            )}
+                          </div>
+                          {conflict && (
+                            <p className="warning">{t.cropConflict}</p>
+                          )}
+                          {item.packet && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => copy(JSON.stringify(item.packet))}
+                            >
+                              <Copy />
+                              {t.copyReread}
+                            </Button>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
             {matchText && (
               <Button
                 variant="outline"

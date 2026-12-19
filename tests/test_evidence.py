@@ -368,3 +368,235 @@ def test_value_intent_and_aligned_numeric_neighbors(tmp_path):
     assert [r[2] for r in engine.extract("a", "Total", compact=True)["ocr"]] == [
         "Total"
     ]
+
+
+def test_identifier_splitting_and_bilingual_synonyms(tmp_path):
+    engine = session(
+        tmp_path,
+        [
+            row("export const serviceName = 'Aurora';", 40),
+            row("const retryLimit = 12;", 80),
+            row("const timeoutMs = 1000;", 120),
+            row("const logLevel = 'info';", 160),
+            row("const cacheSize = 128;", 200),
+            row("proxy_host: db.internal", 240),
+        ],
+    )
+    for q, expected in [
+        ("What is the timeout?", "timeoutMs"),
+        ("What is the log level?", "logLevel"),
+        ("What is the cache size?", "cacheSize"),
+        ("What is the service name?", "serviceName"),
+        ("What is the retry limit?", "retryLimit"),
+        ("What is the proxy host?", "proxy_host"),
+        ("日志级别是什么？", "logLevel"),
+        ("缓存大小是多少？", "cacheSize"),
+        ("超时时间是多少？", "timeoutMs"),
+        ("代理主机是什么？", "proxy_host"),
+        ("タイムアウト", "timeoutMs"),
+    ]:
+        out = engine.extract("a", q, compact=True)
+        assert out["status"] == "ok", q
+        assert any(expected in r[2] for r in out["ocr"]), (q, out)
+    assert engine.extract("a", "What is the redis password?", compact=True)["status"] == "unknown"
+
+
+def test_generalized_section_scoping_and_missing_section(tmp_path):
+    engine = session(
+        tmp_path,
+        [
+            row("Settings", 10),
+            row("Account", 80),
+            row("Timeout: 15s", 115),
+            row("Reset", 150),
+            row("Save", 185),
+            row("Database", 320),
+            row("Timeout: 45s", 355),
+            row("Reset", 390),
+            row("Save", 425),
+        ],
+    )
+    res = engine.extract("a", "Where is Reset under Database?", compact=True)
+    assert [r[0] for r in res["ocr"]] == ["r08", "r06"]
+    res2 = engine.extract("a", "What is Timeout under Database?", compact=True)
+    assert any("45s" in r[2] for r in res2["ocr"])
+    assert not any("15s" in r[2] for r in res2["ocr"])
+    for missing_q in [
+        "Where is Save under Billing?",
+        "Where is Reset under Billing?",
+        "账单设置中的保存按钮在哪里？",
+    ]:
+        out = engine.extract("a", missing_q, compact=True)
+        assert out["status"] == "unknown" and out["unknowns"] == ["section_not_found"]
+
+
+def test_stack_trace_port_and_horizontal_kv(tmp_path):
+    engine = session(
+        tmp_path,
+        [
+            row("$ npm run dev", 20),
+            row("Error: Port 5173 is already in use", 60),
+            row("at Server.onError (server.js:185:12)", 95),
+            row("Process exited with code 1", 130),
+        ],
+    )
+    port_out = engine.extract("a", "报错端口是多少？", compact=True)
+    assert [r[0] for r in port_out["ocr"]] == ["r02"]
+    stack_out = engine.extract("a", "报错在哪个文件的第几行？", compact=True)
+    assert [r[0] for r in stack_out["ocr"]] == ["r03"]
+    exit_out = engine.extract("a", "退出码是多少？", compact=True)
+    assert [r[0] for r in exit_out["ocr"]] == ["r04"]
+    cmd_out = engine.extract("a", "执行的什么命令？", compact=True)
+    assert [r[0] for r in cmd_out["ocr"]] == ["r01"]
+
+    kv = session(
+        tmp_path,
+        [
+            row("Status", 80, x=40, right=140),
+            row("Connected", 80, x=220, right=360),
+            row("Region", 120, x=40, right=140),
+            row("eu-west-1", 120, x=220, right=360),
+        ],
+    )
+    assert [r[2] for r in kv.extract("a", "What is Status?", compact=True)["ocr"]] == [
+        "Status",
+        "Connected",
+    ]
+    assert [r[2] for r in kv.extract("a", "状态是什么？", compact=True)["ocr"]] == [
+        "Status",
+        "Connected",
+    ]
+
+
+def test_multi_allow_dir_isolation(tmp_path):
+    dir1 = tmp_path / "one"
+    dir2 = tmp_path / "two"
+    outside = tmp_path / "outside"
+    for d in (dir1, dir2, outside):
+        d.mkdir()
+    (dir1 / "first.png").write_bytes(b"first")
+    (dir2 / "second.png").write_bytes(b"second")
+    (outside / "secret.png").write_bytes(b"secret")
+    gate = LocalFiles([dir1, dir2])
+    assert gate.read("first.png") == b"first"
+    assert gate.read("second.png") == b"second"
+    assert gate.read(dir2 / "second.png") == b"second"
+    fails("PATH_DENIED", gate.read, outside / "secret.png")
+    fails("PATH_DENIED", gate.read, "../outside/secret.png")
+    fails("PATH_DENIED", LocalFiles, [])
+
+
+def test_region_by_bbox_and_l3_visual_crop(tmp_path):
+    img = Image.new("RGB", (600, 400), (20, 25, 35))
+    raw = engines.encode(img, "PNG")
+    (tmp_path / "shot.png").write_bytes(raw)
+
+    def reader(data, box=None):
+        if box:
+            return (box, "crop text", 0.95)
+        return arrange([row("Error: EADDRINUSE :4173", 100, 40, 320)], (600, 400))
+
+    engine = Session(tmp_path, reader=reader)
+    index = engine.extract("shot.png", compact=True)
+    key = index["image_id"]
+
+    # L3 crop on an indexed region returns a small decodable PNG + crop metadata.
+    meta, png = engine.region_with_image(
+        key, "r01", reread=True, include_image=True, compact=True
+    )
+    assert png is not None
+    with Image.open(io.BytesIO(png)) as cropped:
+        assert cropped.size == tuple(meta["crop_size"])
+        assert cropped.width < 600 and cropped.height < 400
+    assert meta["crop_box"] == [32, 92, 328, 132]
+    assert meta["crop"][0][2] == "crop text"
+
+    # Arbitrary bbox outside any indexed line works with reread + include_image.
+    empty_meta, empty_png = engine.region_with_image(
+        key, bbox=[10, 10, 90, 60], include_image=True, compact=True
+    )
+    assert empty_meta["status"] == "unknown"
+    assert "no_text_in_bbox" in empty_meta["unknowns"]
+    assert empty_png is not None
+
+    reread_bbox, _ = engine.region_with_image(
+        key, bbox=[10, 10, 90, 60], reread=True, compact=True
+    )
+    assert reread_bbox["status"] == "ok"
+    assert reread_bbox["crop"] == [["bbox", [10, 10, 90, 60], "crop text"]]
+
+    # Validation errors on bad arguments and out-of-bounds bbox.
+    fails("INVALID_ARGUMENT", engine.region_with_image, key)
+    fails(
+        "INVALID_ARGUMENT",
+        engine.region_with_image,
+        key,
+        region_id="r01",
+        bbox=[10, 10, 90, 60],
+    )
+    fails("REGION_NOT_FOUND", engine.region_with_image, key, bbox=[0, 0, 601, 100])
+    fails("REGION_NOT_FOUND", engine.region_with_image, key, bbox=[50, 50, 50, 80])
+
+
+def test_standard_redaction_and_model_eval_pipeline(tmp_path):
+    from pixen.render import render_evidence
+
+    lines = arrange([row("token=secret123 me@example.com")], (400, 200))
+    std = render_evidence("img_1", lines, [], 500, compact=False, redact=True)
+    assert std["redacted"] is True
+    assert "secret123" not in std["evidence"][0]["text"]
+    assert "me@example.com" not in std["evidence"][0]["text"]
+
+    # Verify matched A/B/C model runner JSON parser & mock HTTP transport.
+    import importlib.util
+
+    import httpx
+
+    spec = importlib.util.spec_from_file_location(
+        "run_model_eval", "benchmarks/run_model_eval.py"
+    )
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    assert mod.parse_model_json('```json\n{"answer":"4173","bbox":[1,2,3,4]}\n```') == (
+        "4173",
+        [1, 2, 3, 4],
+    )
+    assert mod.parse_model_json('{"answer": null, "bbox": null}') == (None, None)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/api/chat"):
+            return httpx.Response(
+                200,
+                json={
+                    "message": {"content": '{"answer":"EADDRINUSE","bbox":[48,780,501,820]}'},
+                    "prompt_eval_count": 77,
+                },
+            )
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "content": '{"answer":"EADDRINUSE","bbox":[48,780,501,820]}'
+                        }
+                    }
+                ],
+                "usage": {"prompt_tokens": 55},
+            },
+        )
+
+    out_file = tmp_path / "ollama-smoke.json"
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        records = mod.run_eval(
+            provider="ollama",
+            endpoint="http://127.0.0.1:11434",
+            model="qwen3-vl:4b",
+            output_path=out_file,
+            limit=1,
+            client=client,
+        )
+    assert len(records) == 3
+    assert {r["arm"] for r in records} == {"image", "ocr", "pixen"}
+    assert all(r["rounds"] == [{"source": "usage", "input_tokens": 77}] for r in records)
+    assert out_file.is_file()

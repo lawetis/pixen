@@ -68,24 +68,61 @@ def _snapshot(info):
 
 class LocalFiles:
     def __init__(self, root=None):
-        self.root = None
+        self.roots: list[tuple[Path, os.stat_result]] = []
         if root is not None:
+            items = (
+                [root]
+                if isinstance(root, (str, bytes, os.PathLike))
+                else list(root)
+            )
+            if not items:
+                raise denied()
             try:
-                self.root = _absolute(root)
-                self.identity = _check(self.root)
-                if not stat.S_ISDIR(self.identity.st_mode):
-                    raise denied()
+                seen: set[Path] = set()
+                for raw_root in items:
+                    resolved = _absolute(raw_root)
+                    identity = _check(resolved)
+                    if not stat.S_ISDIR(identity.st_mode):
+                        raise denied()
+                    if resolved not in seen:
+                        seen.add(resolved)
+                        self.roots.append((resolved, identity))
             except (OSError, ValueError, RuntimeError) as exc:
                 raise denied() from exc
 
+    @property
+    def root(self):
+        return self.roots[0][0] if self.roots else None
+
+    def _match_root(self, path: Path):
+        for root, identity in self.roots:
+            if path.is_relative_to(root):
+                if not os.path.samestat(identity, _check(root)):
+                    raise denied()
+                return root, identity
+        raise denied()
+
+    def _resolve_target(self, value):
+        name = os.fspath(value)
+        if not self.roots:
+            return _absolute(name, None)
+        if Path(name).is_absolute():
+            return _absolute(name, self.roots[0][0])
+        # Relative path: reject traversal and pick the first allowed root containing the file.
+        first = _absolute(name, self.roots[0][0])
+        if len(self.roots) == 1:
+            return first
+        for root, _ in self.roots:
+            candidate = _absolute(name, root)
+            if os.path.lexists(candidate):
+                return candidate
+        return first
+
     def _validate(self, path):
-        if self.root is not None and (
-            not path.is_relative_to(self.root)
-            or not os.path.samestat(self.identity, _check(self.root))
-        ):
-            raise denied()
+        if self.roots:
+            self._match_root(path)
         info = _check(path)
-        if not stat.S_ISREG(info.st_mode) or (self.root and info.st_nlink != 1):
+        if not stat.S_ISREG(info.st_mode) or (self.roots and info.st_nlink != 1):
             raise denied()
         if info.st_size > MAX_SIZE:
             raise Error("IMAGE_TOO_LARGE", "File exceeds 25 MiB.")
@@ -93,7 +130,7 @@ class LocalFiles:
 
     def read(self, value):
         try:
-            path = _absolute(value, self.root)
+            path = self._resolve_target(value)
             before = self._validate(path)
             flags = (
                 os.O_RDONLY
@@ -115,5 +152,7 @@ class LocalFiles:
                 ):
                     raise denied()
                 return data
+        except Error:
+            raise
         except (OSError, ValueError, RuntimeError) as exc:
             raise denied() from exc

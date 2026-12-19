@@ -184,5 +184,13 @@
   "copyMatches": "一致したテキストのみコピー",
   "copyEvidence": "根拠をコピー",
   "locate": "画像で確認",
-  "evidenceHint": "行をクリックすると画像上で確認できます。根拠の JSON には原文・ID・座標が含まれ、画像 ID はデスクトップ履歴専用です。"
+  "evidenceHint": "行をクリックすると画像上で確認できます。根拠の JSON には原文・ID・座標が含まれ、画像 ID はデスクトップ履歴専用です。",
+  "rereadRegion": "領域を再認識",
+  "rereading": "切り抜きを再認識中…",
+  "cropReading": "切り抜き再認識",
+  "cropConflict": "読み取り結果が一致しません。切り抜き画像を確認してください",
+  "cropEmpty": "切り抜き領域で有効な文字が見つかりませんでした",
+  "copyReread": "再認識 JSON をコピー",
+  "compactMcp": "MCP コンパクト出力",
+  "compactMcpHint": "起動引数に --compact を追加し、トークン消費を抑えた配列形式で返します。"
 }

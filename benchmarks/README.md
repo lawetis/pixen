@@ -68,9 +68,32 @@ node .tools/client/check.mjs --compact
 .\.venv\Scripts\python.exe tests/mcp_smoke.py
 ```
 
-## Matched model comparison (not measured)
+## Generalization and L3 visual escalation
 
-No images or OCR were sent to a model provider. For a separate opt-in evaluation use the same model, prompts, tasks and output cap across arms. Feed the original PNG as an image, not a base64 text prompt. In `fixed` mode use one of the exported payloads per task. In `client` mode log **all** turns including discovery, schemas, tool results and any follow-up. Permit at most one targeted reread in the Pixen arm. Never combine fixed and client runs.
+To test beyond the three fixed templates above, run the offline CPU generalization suite:
+
+```powershell
+.\.venv\Scripts\python.exe benchmarks/evaluate_generalization.py
+```
+
+It writes [generalization-report.json](generalization-report.json) covering 41 questions across checked-in samples (`editor-00.png`, `settings-00.png`, `examples/`, `desktop/public/samples/`) and on-the-fly Pillow synthetic layouts (multi-section settings with repeated non-Save controls, horizontal key-value tables, and Python tracebacks):
+
+- **Retrieval & guards:** **35/35** answerable questions matched natural English/Chinese phrasings (camelCase/snake_case fields, stack trace file/line, exit codes, commands, generalized section scoping, and horizontal KV pairs). **6/6** unsupported, missing-section, disabled-state, or clipped questions returned `unknown` (0% guess rate). Median cached query time: **0.45 ms**.
+- **L3 crop pixel reduction (`include_image=true`):** When OCR is ambiguous (such as `editor-08.png` reading `Ivory` as `lvory`) or visual state must be checked, returning only the padded region PNG cuts pixel area by **95.18%–99.24%** (`editor-08.png` `r02`: 1920×1080 → 423×47, 53,348 B → 5,736 B; `examples/settings.png` `r05`: 1130×590 → 85×60, 15,064 B → 1,524 B).
+
+## Matched model comparison (runner included, live model not measured here)
+
+No images or OCR were sent to a model provider on this machine. Use [run_model_eval.py](run_model_eval.py) to run all three arms (`image`, `ocr`, `pixen`) against a local Ollama vision model or an OpenAI-compatible vision API and score immediately with `evaluate.py --score`:
+
+```powershell
+# Local Ollama vision model (temperature 0, output cap 128, real prompt_eval_count usage)
+.\.venv\Scripts\python.exe benchmarks/run_model_eval.py --provider ollama --model qwen3-vl:4b --score
+
+# OpenAI-compatible vision endpoint
+.\.venv\Scripts\python.exe benchmarks/run_model_eval.py --provider openai --endpoint https://api.openai.com/v1 --model gpt-4o-mini --score
+```
+
+For manual or custom harnesses, feed the original PNG as an image (not base64 plain text). In `fixed` mode use one of the exported payloads per task. In `client` mode log **all** turns including discovery, schemas, tool results and any follow-up. Permit at most one targeted reread in the Pixen arm. Never combine fixed and client runs.
 
 Use `python benchmarks/evaluate.py --score benchmarks/generated/run.json` with a JSON array of 180 records, one per ID and arm. A record has this shape (illustrative, not a measurement):
 

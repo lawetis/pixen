@@ -155,6 +155,9 @@ def render_evidence(
     *,
     compact=False,
     redact=False,
+    region_label=None,
+    crop_box=None,
+    crop_size=None,
 ):
     """Budget the actual compact JSON, including metadata and the estimate itself."""
     evidence = []
@@ -176,21 +179,26 @@ def render_evidence(
         if crop is None:
             unknowns.append("no_crop_evidence")
         else:
-            box, text, _ = crop
+            box, text, score = crop
+            rid = lines[0].region_id if len(lines) == 1 else (region_label or "bbox")
             evidence.append(
                 {
-                    "region_id": lines[0].region_id,
+                    "region_id": rid,
                     "bbox": list(box),
                     "text": text,
                     "source": "ocr_crop",
                 }
             )
-            if text != lines[0].text:
+            if len(lines) == 1 and text != lines[0].text:
                 unknowns.append("conflicting_readings")
+            if not lines and score < 0.65:
+                unknowns.append("low_confidence")
     unknowns = list(dict.fromkeys(unknowns))
+    has_usable_line = any(not line.clipped and line.score >= 0.65 for line in lines)
+    has_usable_crop = bool(reread and crop is not None and crop[2] >= 0.65 and not lines)
     if "conflicting_readings" in unknowns:
         status = "partial"
-    elif not lines or all(line.clipped or line.score < 0.65 for line in lines):
+    elif not (has_usable_line or has_usable_crop):
         status = "unknown"
     else:
         status = "partial" if unknowns else "ok"
@@ -201,16 +209,26 @@ def render_evidence(
         state = status
         if truncated and (status != "unknown" or not rows):
             state = "partial"
+        redacted = False
+        safe_rows = []
+        for row in rows:
+            text = mask(row["text"], "[REDACTED]") if redact else row["text"]
+            if text != row["text"]:
+                redacted = True
+            safe_rows.append({**row, "text": text})
         if compact:
             result = {"image_id": image_id, "status": state, "ocr": []}
-            for row in rows:
-                text = mask(row["text"], "[REDACTED]") if redact else row["text"]
-                if text != row["text"]:
-                    result["redacted"] = True
+            if redacted:
+                result["redacted"] = True
+            for row in safe_rows:
                 source = "crop" if row["source"] == "ocr_crop" else "ocr"
                 result.setdefault(source, []).append(
-                    [row["region_id"], row["bbox"], text]
+                    [row["region_id"], row["bbox"], row["text"]]
                 )
+            if crop_box is not None:
+                result["crop_box"] = list(crop_box)
+                if crop_size is not None:
+                    result["crop_size"] = list(crop_size)
             if reasons:
                 result["unknowns"] = reasons
             if truncated:
@@ -220,11 +238,17 @@ def render_evidence(
                 "schema_version": "0.3",
                 "image_id": image_id,
                 "status": state,
-                "evidence": rows,
+                "evidence": safe_rows,
                 "unknowns": reasons,
                 "truncated": truncated,
                 "tokenizer": "estimated",
             }
+            if redacted:
+                result["redacted"] = True
+            if crop_box is not None:
+                result["crop_box"] = list(crop_box)
+                if crop_size is not None:
+                    result["crop_size"] = list(crop_size)
         result[estimate_key] = 0
         while True:
             size = estimate(compact_json(result))

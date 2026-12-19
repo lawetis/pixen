@@ -39,30 +39,32 @@ $p = ".\.venv\Scripts\pixen.exe"
 & $p extract ./examples/terminal.png --question "What error and port?" --budget 500
 & $p extract ./examples/terminal.png --question "エラーとポートは？" --compact
 & $p extract ./examples/terminal.png --json
-& $p extract ./examples/terminal.png --region r08 --reread --json
+& $p extract ./examples/terminal.png --region r08 --reread --save-crop ./r08.png --compact
+& $p extract ./examples/terminal.png --bbox 49,487,745,514 --reread --compact
+& $p extract --clipboard --question "エラーとポートは？" --compact
 ```
 
-質問を省くと領域一覧が返ります。CLI は毎回ファイルを読み直すため、画像や OCR 設定が変わった場合は ID を再確認してください。対象は中国語・英語の画面上の文字です。[保存ボタンが 2 つある画面](./examples/settings.png)なら「Where is Save under Network?」で区別できます。文字で示されていない無効状態や、[末尾が切れた ID](./examples/clipped.png) の全体は `unknown` になります。
+質問を省くと領域一覧が返ります。CLI は毎回ファイルを読み直すため、画像や OCR 設定が変わった場合は ID を再確認してください。camelCase/snake_case の識別子、スタックトレースのファイル行番号、終了コード、横並びの KV 表、複数セクション内のコントロールにも対応します。[保存ボタンが 2 つある画面](./examples/settings.png)なら「Where is Save under Network?」で区別でき、存在しないセクション、文字根拠のない無効状態、[末尾が切れた ID](./examples/clipped.png) は `unknown` を返します。
 
 ## MCP クライアントに接続する
 
-[設定例](./examples/mcp.json)の 2 つの絶対パスを変更し、クライアントに登録します。対象画像だけを置いたフォルダーを指定してください。相対パスはこのフォルダーを基準に解決されます。
+[設定例](./examples/mcp.json)のパスを変更し、クライアントに登録します。対象画像だけを置いたフォルダーを指定してください（`--allow-dir` は複数回指定できます）。相対パスは許可されたフォルダーを基準に解決されます。
 
 ```json
 {
   "mcpServers": {
     "pixen": {
       "command": "D:/code/pixen/.venv/Scripts/pixen.exe",
-      "args": ["mcp", "--allow-dir", "D:/code/pixen/examples"]
+      "args": ["mcp", "--allow-dir", "D:/code/pixen/examples", "--compact"]
     }
   }
 }
 ```
 
 - `pixen_extract(path, question?, budget_tokens=500)`：質問に関連する原文、または領域一覧とセッション内の `image_id` を取得します。
-- `pixen_region(image_id, region_id, reread=false, budget_tokens=500)`：指定した領域の原文を確認します。不明な場合のみ切り出して 1 回再認識し、以降はその結果を再利用します。
+- `pixen_region(image_id, region_id?, bbox?, reread=false, include_image=false, budget_tokens=500)`：`region_id` または `[x1,y1,x2,y2]` の `bbox` で領域を確認します。不明な場合のみ `reread=true` で切り出し再認識し、OCR で判読できない場合や視覚状態の確認が必要な場合のみ `include_image=true` で該当領域の PNG 切り抜きを返します。
 
-v0.3 では従来の 4 ツールとプロセスをまたぐ CLI の ID 参照を置き換えました。CLI と MCP は同一形式の結果を使用します。MCP は JSON テキストを 1 件だけ返し、画像や重複した構造化データは送りません。
+v0.3 では従来の 4 ツールとプロセスをまたぐ CLI の ID 参照を置き換えました。CLI と MCP は同一形式の結果を使用します。既定（`include_image=false`）では MCP は JSON テキスト 1 件のみを返し画像は送りません。`include_image=true` 指定時のみ対象領域の切り抜き PNG を 1 件添付します。
 
 ## 結果の読み方
 
@@ -85,11 +87,13 @@ Windows で MCPorter 0.18.0 から同じセッション内の両ツールを呼�
 
 ローカルの `o200k_base` で数えた中央値は OCR 全文が **67.5**、標準 JSON が **86**、コンパクト JSON が **50** トークンでした。質問ごとに計算した OCR 全文に対する削減率の中央値は **31.58%** ですが、短い設定画面では逆に 93.5% 増えました。プロンプト、ツール定義、画像は含まず、API の使用量ではありません。[質問別の結果](./benchmarks/compact-report.json)
 
+[汎化テスト](./benchmarks/generalization-report.json)（自然文・スタックトレース・複数セクション・横並び KV 表・回答不可ガードの計 41 問）では回答可能な **35/35** が一致し、根拠のない **6/6** はすべて `unknown` でした。`include_image=true` の局所切り抜きは元画像比で画素面積を **95.18%–99.24%** 削減します。Ollama や OpenAI 互換 API を使った 3 群比較は [run_model_eval.py](./benchmarks/run_model_eval.py) で実行できます。
+
 ## デスクトップ版（任意）
 
-[Windows プレビュー](./docs/workbench.png)は Tauri 2、React、TypeScript、shadcn/ui を使用します。デスクトップの履歴は SQLite に保存され（既定 24 時間、512 MiB）、MCP からは参照できません。ローカルの Ollama 連携は任意です。初期表示は英語で、**Settings → Language** から英語、簡体字中国語、日本語を選択すると次回も保持されます。
+[Windows プレビュー](./docs/workbench.png)は Tauri 2、React、TypeScript、shadcn/ui を使用します。デスクトップの履歴は SQLite に保存され（既定 24 時間、512 MiB）、MCP からは参照できません。ローカルの Ollama 連携は任意です。初期表示は英語で、**Settings → Language** から英語、簡体字中国語、日本語を選択でき、**Settings → MCP 接続** で `--compact` 出力を切り替えられます。
 
-画像を取り込み、**根拠** で質問を入力して Enter を押します。行をクリックすると原画像上の位置を確認できます。**根拠をコピー** には座標と状態が含まれ、完全な結果では一致したテキストのみのコピーも可能です。どちらもマスク設定に従います。共有前に確認してください。デスクトップの ID はローカル履歴用で、MCP では使用できません。
+画像を取り込み、**根拠** で質問を入力して Enter を押します。行をクリックすると原画像上の位置を確認でき、各行の **領域を再認識** で切り抜き再認識と画像プレビューを確認できます。**根拠をコピー** には座標と状態が含まれ、完全な結果では一致したテキストのみのコピーも可能です。どちらもマスク設定に従います。共有前に確認してください。デスクトップの ID はローカル履歴用で、MCP では使用できません。
 
 サンプルを開くか画像をドロップし、**Ctrl + F** で認識した文字列を検索します。結果をクリックすると画像上の位置を確認できます。コピー対象はタブに応じて Markdown、テキスト、領域データ、全文の JSON に切り替わります。マスキングは概要のみに適用されます。
 

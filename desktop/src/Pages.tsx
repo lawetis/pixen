@@ -313,7 +313,12 @@ export function SettingsPage({
         mcpServers: {
           pixen: {
             command: status.command,
-            args: ["mcp", "--allow-dir", status.config.directory],
+            args: [
+              "mcp",
+              "--allow-dir",
+              status.config.directory,
+              ...(status.config.compact_mcp ? ["--compact"] : []),
+            ],
           },
         },
       },
@@ -483,6 +488,16 @@ export function SettingsPage({
                   value={cfg.directory}
                   placeholder={t.noAccess}
                   onChange={(e) => field("directory", e.target.value)}
+                />
+              </label>
+              <label className="setting">
+                <div>
+                  <strong>{t.compactMcp}</strong>
+                  <p>{t.compactMcpHint}</p>
+                </div>
+                <Switch
+                  checked={cfg.compact_mcp}
+                  onCheckedChange={(v) => field("compact_mcp", v)}
                 />
               </label>
               {status.config.directory &&

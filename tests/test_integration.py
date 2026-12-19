@@ -67,3 +67,57 @@ def test_reread_keeps_whole_assignment():
         assert "serviceName" in check["crop"][0][2] and "Aurora" in check["crop"][0][2]
     finally:
         session.close()
+
+
+@pytest.mark.skipif(not doctor()["cpu_ready"], reason="requires RapidOCR CPU")
+def test_cli_bbox_and_save_crop(tmp_path):
+    crop_file = tmp_path / "r08-crop.png"
+    p = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pixen.cli",
+            "extract",
+            "examples/terminal.png",
+            "--region",
+            "r08",
+            "--reread",
+            "--save-crop",
+            str(crop_file),
+            "--compact",
+        ],
+        check=True,
+        capture_output=True,
+        env=dict(os.environ, PIXEN_HOME=str(tmp_path / "home")),
+        timeout=45,
+    )
+    assert not p.stderr
+    data = json.loads(p.stdout)
+    assert data["crop"] and "4173" in data["crop"][0][2]
+    assert crop_file.is_file()
+    with Image.open(crop_file) as im:
+        assert list(im.size) == data["crop_size"]
+        assert im.width < 1130 and im.height < 590
+
+    box = data["ocr"][0][1]
+    bbox_arg = ",".join(str(v) for v in box)
+    p2 = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pixen.cli",
+            "extract",
+            "examples/terminal.png",
+            "--bbox",
+            bbox_arg,
+            "--reread",
+            "--compact",
+        ],
+        check=True,
+        capture_output=True,
+        env=dict(os.environ, PIXEN_HOME=str(tmp_path / "home")),
+        timeout=45,
+    )
+    assert not p2.stderr
+    data2 = json.loads(p2.stdout)
+    assert "4173" in data2["crop"][0][2]

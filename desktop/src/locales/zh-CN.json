@@ -184,5 +184,13 @@
   "copyMatches": "仅复制匹配文本",
   "copyEvidence": "复制证据",
   "locate": "在原图中定位",
-  "evidenceHint": "点击原文定位。复制的 JSON 含原文、编号和坐标，图片 ID 仅适用于桌面历史。"
+  "evidenceHint": "点击原文定位。复制的 JSON 含原文、编号和坐标，图片 ID 仅适用于桌面历史。",
+  "rereadRegion": "局部重读",
+  "rereading": "正在裁剪重读…",
+  "cropReading": "裁剪重读",
+  "cropConflict": "两次读数不一致，请核对下方裁剪原图",
+  "cropEmpty": "裁剪区域未识别到可靠文字",
+  "copyReread": "复制重读 JSON",
+  "compactMcp": "MCP 紧凑输出",
+  "compactMcpHint": "启动参数附带 --compact，以紧凑数组格式返回证据并节省 Token。"
 }

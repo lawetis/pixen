@@ -184,5 +184,13 @@
   "copyMatches": "Copy matching text",
   "copyEvidence": "Copy evidence",
   "locate": "Locate in image",
-  "evidenceHint": "Click a line to locate it. Evidence JSON includes text, IDs and coordinates. IDs refer to desktop history only."
+  "evidenceHint": "Click a line to locate it. Evidence JSON includes text, IDs and coordinates. IDs refer to desktop history only.",
+  "rereadRegion": "Reread region",
+  "rereading": "Rereading crop…",
+  "cropReading": "Crop reread",
+  "cropConflict": "Readings disagree — check the crop pixels",
+  "cropEmpty": "No readable text found in crop",
+  "copyReread": "Copy reread JSON",
+  "compactMcp": "Compact MCP output",
+  "compactMcpHint": "Append --compact so MCP tools return compact rows and save tokens."
 }

@@ -141,6 +141,15 @@ test("evidence: bilingual question, coordinates, clipboard and unknowns", async 
   const plain = page.getByRole("button", { name: /Copy matching text/ });
   await plain.click();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(text);
+  await page.getByRole("button", { name: "Reread region " + id }).click();
+  await expect(page.locator(".crop-preview")).toBeVisible();
+  await expect(page.locator(".evidence-crop")).toContainText("4173");
+  await page.getByRole("button", { name: "Copy reread JSON" }).click();
+  const rereadJson = JSON.parse(
+    await page.evaluate(() => navigator.clipboard.readText()),
+  );
+  expect(rereadJson.ocr).toHaveLength(1);
+  expect(rereadJson.crop).toHaveLength(1);
   await question.fill("Error on port 9999?");
   await expect(plain).toBeDisabled();
   await expect(copy).toBeDisabled();

@@ -37,6 +37,7 @@ export type Settings = {
   cache_mib: number;
   ttl_hours: number;
   mask: boolean;
+  compact_mcp: boolean;
 };
 export type Status = {
   cpu_ready: boolean;

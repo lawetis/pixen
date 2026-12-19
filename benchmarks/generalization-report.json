@@ -1,0 +1,545 @@
+{
+  "method": "Offline CPU generalization suite: natural English/Chinese developer phrasings, stack traces, generalized multi-section scoping, horizontal KV tables, unanswerable guards, and L3 visual crop pixel/byte reduction.",
+  "python": "3.12.3",
+  "os": "Windows",
+  "versions": {
+    "rapidocr-onnxruntime": "1.4.4",
+    "onnxruntime": "1.32.0",
+    "mcp": "1.30.0",
+    "pillow": "13.0.0"
+  },
+  "summary": {
+    "total": 41,
+    "passed": 41,
+    "answerable_passed": 35,
+    "answerable_total": 35,
+    "unanswerable_unknown": 6,
+    "unanswerable_total": 6,
+    "ocr_est_median": 51,
+    "compact_est_median": 34,
+    "paired_est_saving_pct": 14.93,
+    "query_ms_median": 0.45
+  },
+  "failures": [],
+  "l3_visual_escalation": [
+    {
+      "source": "benchmarks/fixtures/editor-08.png",
+      "region_id": "r02",
+      "full_size": [
+        1920,
+        1080
+      ],
+      "crop_size": [
+        423,
+        47
+      ],
+      "full_bytes": 53348,
+      "crop_bytes": 5736,
+      "pixel_reduction_pct": 99.04,
+      "byte_reduction_pct": 89.25,
+      "crop_box": [
+        39,
+        178,
+        462,
+        225
+      ]
+    },
+    {
+      "source": "examples/terminal.png",
+      "region_id": "r08",
+      "full_size": [
+        1130,
+        590
+      ],
+      "crop_size": [
+        714,
+        45
+      ],
+      "full_bytes": 54497,
+      "crop_bytes": 9456,
+      "pixel_reduction_pct": 95.18,
+      "byte_reduction_pct": 82.65,
+      "crop_box": [
+        40,
+        478,
+        754,
+        523
+      ]
+    },
+    {
+      "source": "examples/settings.png",
+      "region_id": "r05",
+      "full_size": [
+        1130,
+        590
+      ],
+      "crop_size": [
+        85,
+        60
+      ],
+      "full_bytes": 15064,
+      "crop_bytes": 1524,
+      "pixel_reduction_pct": 99.24,
+      "byte_reduction_pct": 89.88,
+      "crop_box": [
+        42,
+        390,
+        127,
+        450
+      ]
+    }
+  ],
+  "rows": [
+    {
+      "source": "benchmarks/fixtures/editor-00.png",
+      "question": "What is the timeout?",
+      "answerable": true,
+      "expected": "1000",
+      "status": "ok",
+      "pass": true,
+      "ocr_est": 62,
+      "compact_est": 31,
+      "query_ms": 1.62
+    },
+    {
+      "source": "benchmarks/fixtures/editor-00.png",
+      "question": "What is the log level?",
+      "answerable": true,
+      "expected": "info",
+      "status": "ok",
+      "pass": true,
+      "ocr_est": 62,
+      "compact_est": 31,
+      "query_ms": 0.85
+    },
+    {
+      "source": "benchmarks/fixtures/editor-00.png",
+      "question": "What is the cache size?",
+      "answerable": true,
+      "expected": "128",
+      "status": "ok",
+      "pass": true,
+      "ocr_est": 62,
+      "compact_est": 30,
+      "query_ms": 0.79
+    },
+    {
+      "source": "benchmarks/fixtures/editor-00.png",
+      "question": "What is the retry delay?",
+      "answerable": true,
+      "expected": "250",
+      "status": "ok",
+      "pass": true,
+      "ocr_est": 62,
+      "compact_est": 31,
+      "query_ms": 0.5
+    },
+    {
+      "source": "benchmarks/fixtures/editor-00.png",
+      "question": "What is the service name?",
+      "answerable": true,
+      "expected": "Aurora",
+      "status": "ok",
+      "pass": true,
+      "ocr_est": 62,
+      "compact_est": 34,
+      "query_ms": 0.6
+    },
+    {
+      "source": "benchmarks/fixtures/editor-00.png",
+      "question": "timeout是多少？",
+      "answerable": true,
+      "expected": "1000",
+      "status": "ok",
+      "pass": true,
+      "ocr_est": 62,
+      "compact_est": 31,
+      "query_ms": 0.34
+    },
+    {
+      "source": "benchmarks/fixtures/editor-00.png",
+      "question": "日志级别是什么？",
+      "answerable": true,
+      "expected": "info",
+      "status": "ok",
+      "pass": true,
+      "ocr_est": 62,
+      "compact_est": 31,
+      "query_ms": 0.31
+    },
+    {
+      "source": "benchmarks/fixtures/editor-00.png",
+      "question": "缓存大小是多少？",
+      "answerable": true,
+      "expected": "128",
+      "status": "ok",
+      "pass": true,
+      "ocr_est": 62,
+      "compact_est": 30,
+      "query_ms": 0.32
+    },
+    {
+      "source": "benchmarks/fixtures/editor-00.png",
+      "question": "重试次数是多少？",
+      "answerable": true,
+      "expected": "12",
+      "status": "ok",
+      "pass": true,
+      "ocr_est": 62,
+      "compact_est": 30,
+      "query_ms": 0.34
+    },
+    {
+      "source": "benchmarks/fixtures/settings-00.png",
+      "question": "代理主机是什么？",
+      "answerable": true,
+      "expected": "Aurora",
+      "status": "ok",
+      "pass": true,
+      "ocr_est": 24,
+      "compact_est": 29,
+      "query_ms": 0.79
+    },
+    {
+      "source": "benchmarks/fixtures/settings-00.png",
+      "question": "Where is Save under Account?",
+      "answerable": true,
+      "expected": "Save",
+      "status": "ok",
+      "pass": true,
+      "ocr_est": 24,
+      "compact_est": 35,
+      "query_ms": 0.4
+    },
+    {
+      "source": "benchmarks/fixtures/settings-00.png",
+      "question": "Where is Save under MissingSection?",
+      "answerable": false,
+      "expected": null,
+      "status": "unknown",
+      "pass": true,
+      "ocr_est": 24,
+      "compact_est": 28,
+      "query_ms": 0.35
+    },
+    {
+      "source": "desktop/public/samples/terminal.png",
+      "question": "What port is in use?",
+      "answerable": true,
+      "expected": "5173",
+      "status": "ok",
+      "pass": true,
+      "ocr_est": 51,
+      "compact_est": 33,
+      "query_ms": 0.82
+    },
+    {
+      "source": "desktop/public/samples/terminal.png",
+      "question": "报错端口是多少？",
+      "answerable": true,
+      "expected": "5173",
+      "status": "ok",
+      "pass": true,
+      "ocr_est": 51,
+      "compact_est": 33,
+      "query_ms": 0.62
+    },
+    {
+      "source": "desktop/public/samples/terminal.png",
+      "question": "Which file and line threw the error?",
+      "answerable": true,
+      "expected": "server.js:185:12",
+      "status": "ok",
+      "pass": true,
+      "ocr_est": 51,
+      "compact_est": 34,
+      "query_ms": 0.6
+    },
+    {
+      "source": "desktop/public/samples/terminal.png",
+      "question": "报错在哪个文件的第几行？",
+      "answerable": true,
+      "expected": "server.js:185:12",
+      "status": "ok",
+      "pass": true,
+      "ocr_est": 51,
+      "compact_est": 34,
+      "query_ms": 0.31
+    },
+    {
+      "source": "desktop/public/samples/terminal.png",
+      "question": "执行的什么命令？",
+      "answerable": true,
+      "expected": "npm run dev",
+      "status": "ok",
+      "pass": true,
+      "ocr_est": 51,
+      "compact_est": 51,
+      "query_ms": 0.8
+    },
+    {
+      "source": "desktop/public/samples/terminal.png",
+      "question": "退出码是多少？",
+      "answerable": true,
+      "expected": "1",
+      "status": "ok",
+      "pass": true,
+      "ocr_est": 51,
+      "compact_est": 31,
+      "query_ms": 0.45
+    },
+    {
+      "source": "desktop/public/samples/dashboard.png",
+      "question": "总访问量是多少？",
+      "answerable": true,
+      "expected": "2883",
+      "status": "ok",
+      "pass": true,
+      "ocr_est": 34,
+      "compact_est": 37,
+      "query_ms": 0.8
+    },
+    {
+      "source": "desktop/public/samples/dashboard.png",
+      "question": "活跃用户是多少？",
+      "answerable": true,
+      "expected": "1,208",
+      "status": "ok",
+      "pass": true,
+      "ocr_est": 34,
+      "compact_est": 38,
+      "query_ms": 0.4
+    },
+    {
+      "source": "desktop/public/samples/dashboard.png",
+      "question": "转化率是多少？",
+      "answerable": true,
+      "expected": "4.7%",
+      "status": "ok",
+      "pass": true,
+      "ocr_est": 34,
+      "compact_est": 36,
+      "query_ms": 0.47
+    },
+    {
+      "source": "examples/terminal.png",
+      "question": "阻塞错误和端口是什么？",
+      "answerable": true,
+      "expected": "4173",
+      "status": "ok",
+      "pass": true,
+      "ocr_est": 77,
+      "compact_est": 39,
+      "query_ms": 0.45
+    },
+    {
+      "source": "examples/terminal.png",
+      "question": "What error is on port 9999?",
+      "answerable": false,
+      "expected": null,
+      "status": "unknown",
+      "pass": true,
+      "ocr_est": 77,
+      "compact_est": 28,
+      "query_ms": 0.4
+    },
+    {
+      "source": "examples/settings.png",
+      "question": "网络设置里的保存按钮在哪里？",
+      "answerable": true,
+      "expected": "保存",
+      "status": "ok",
+      "pass": true,
+      "ocr_est": 17,
+      "compact_est": 38,
+      "query_ms": 0.55
+    },
+    {
+      "source": "examples/settings.png",
+      "question": "哪个保存按钮是禁用的？",
+      "answerable": false,
+      "expected": null,
+      "status": "unknown",
+      "pass": true,
+      "ocr_est": 17,
+      "compact_est": 27,
+      "query_ms": 0.34
+    },
+    {
+      "source": "examples/settings.png",
+      "question": "账单设置中的保存按钮在哪里？",
+      "answerable": false,
+      "expected": null,
+      "status": "unknown",
+      "pass": true,
+      "ocr_est": 17,
+      "compact_est": 28,
+      "query_ms": 0.22
+    },
+    {
+      "source": "examples/clipped.png",
+      "question": "完整的 Deployment ID 是什么？",
+      "answerable": false,
+      "expected": null,
+      "status": "unknown",
+      "pass": true,
+      "ocr_est": 9,
+      "compact_est": 38,
+      "query_ms": 0.5
+    },
+    {
+      "source": "synthetic:multi-section-settings",
+      "question": "Where is Reset under Database?",
+      "answerable": true,
+      "expected": "Reset",
+      "status": "ok",
+      "pass": true,
+      "ocr_est": 26,
+      "compact_est": 35,
+      "query_ms": 0.33
+    },
+    {
+      "source": "synthetic:multi-section-settings",
+      "question": "What is Timeout under Database?",
+      "answerable": true,
+      "expected": "45s",
+      "status": "ok",
+      "pass": true,
+      "ocr_est": 26,
+      "compact_est": 37,
+      "query_ms": 0.42
+    },
+    {
+      "source": "synthetic:multi-section-settings",
+      "question": "What is Timeout under Account?",
+      "answerable": true,
+      "expected": "15s",
+      "status": "ok",
+      "pass": true,
+      "ocr_est": 26,
+      "compact_est": 37,
+      "query_ms": 0.48
+    },
+    {
+      "source": "synthetic:multi-section-settings",
+      "question": "Where is Reset under Billing?",
+      "answerable": false,
+      "expected": null,
+      "status": "unknown",
+      "pass": true,
+      "ocr_est": 26,
+      "compact_est": 28,
+      "query_ms": 0.26
+    },
+    {
+      "source": "synthetic:kv-table",
+      "question": "What is Status?",
+      "answerable": true,
+      "expected": "Connected",
+      "status": "ok",
+      "pass": true,
+      "ocr_est": 22,
+      "compact_est": 36,
+      "query_ms": 1.02
+    },
+    {
+      "source": "synthetic:kv-table",
+      "question": "What is Region?",
+      "answerable": true,
+      "expected": "eu-west-1",
+      "status": "ok",
+      "pass": true,
+      "ocr_est": 22,
+      "compact_est": 36,
+      "query_ms": 0.69
+    },
+    {
+      "source": "synthetic:kv-table",
+      "question": "状态是什么？",
+      "answerable": true,
+      "expected": "Connected",
+      "status": "ok",
+      "pass": true,
+      "ocr_est": 22,
+      "compact_est": 36,
+      "query_ms": 0.35
+    },
+    {
+      "source": "synthetic:kv-table",
+      "question": "What is Latency?",
+      "answerable": true,
+      "expected": "42 ms",
+      "status": "ok",
+      "pass": true,
+      "ocr_est": 22,
+      "compact_est": 35,
+      "query_ms": 0.56
+    },
+    {
+      "source": "synthetic:python-traceback",
+      "question": "Which file and line threw the error?",
+      "answerable": true,
+      "expected": "sync.py",
+      "status": "ok",
+      "pass": true,
+      "ocr_est": 67,
+      "compact_est": 57,
+      "query_ms": 0.48
+    },
+    {
+      "source": "synthetic:python-traceback",
+      "question": "报错在哪个文件的第几行？",
+      "answerable": true,
+      "expected": "142",
+      "status": "ok",
+      "pass": true,
+      "ocr_est": 67,
+      "compact_est": 57,
+      "query_ms": 0.43
+    },
+    {
+      "source": "synthetic:python-traceback",
+      "question": "What command was run?",
+      "answerable": true,
+      "expected": "pytest",
+      "status": "ok",
+      "pass": true,
+      "ocr_est": 67,
+      "compact_est": 33,
+      "query_ms": 0.34
+    },
+    {
+      "source": "synthetic:python-traceback",
+      "question": "退出码是多少？",
+      "answerable": true,
+      "expected": "2",
+      "status": "ok",
+      "pass": true,
+      "ocr_est": 67,
+      "compact_est": 31,
+      "query_ms": 0.31
+    },
+    {
+      "source": "synthetic:python-traceback",
+      "question": "What is the retry limit?",
+      "answerable": true,
+      "expected": "5",
+      "status": "ok",
+      "pass": true,
+      "ocr_est": 67,
+      "compact_est": 33,
+      "query_ms": 0.32
+    },
+    {
+      "source": "synthetic:python-traceback",
+      "question": "报错端口是多少？",
+      "answerable": true,
+      "expected": "5432",
+      "status": "ok",
+      "pass": true,
+      "ocr_est": 67,
+      "compact_est": 37,
+      "query_ms": 0.36
+    }
+  ]
+}

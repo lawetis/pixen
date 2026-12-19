@@ -77,6 +77,22 @@ def crop(image, box):
     return tile, bounds
 
 
+def visual_crop(image, box, *, pad=12, max_side=1024):
+    """Return a clean padded crop of original pixels for explicit visual inspection."""
+    x, y, r, b = box
+    margin = max(4, min(pad, max((b - y) // 3, 6)))
+    bounds = (
+        max(0, x - margin),
+        max(0, y - margin),
+        min(image.width, r + margin),
+        min(image.height, b + margin),
+    )
+    tile = image.crop(bounds)
+    if max(tile.size) > max_side:
+        tile.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
+    return tile, bounds
+
+
 def remap(box, bounds, size):
     x, y, r, b = bounds
     sx, sy = (r - x) / size[0], (b - y) / size[1]

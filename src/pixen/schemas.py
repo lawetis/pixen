@@ -28,6 +28,7 @@ class Config(BaseModel):
     cache_mib: int = Field(default=512, ge=1, le=8192)
     ttl_hours: int = Field(default=24, ge=1, le=720)
     mask: bool = False
+    compact_mcp: bool = True
 
     @field_validator("endpoint")
     @classmethod

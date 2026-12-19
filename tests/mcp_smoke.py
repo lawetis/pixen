@@ -1,6 +1,8 @@
 """Real stdio transport, CPU OCR and session isolation; no user screenshots."""
 
 import asyncio
+import base64
+import io
 import json
 import os
 import sys
@@ -9,10 +11,12 @@ from pathlib import Path
 
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
+from PIL import Image
 
 from pixen.render import estimate
 
 ROOT = Path("examples").resolve()
+FIXTURES = Path("benchmarks/fixtures").resolve()
 
 
 async def check(client, name, params, code=None):
@@ -138,8 +142,86 @@ async def smoke(home):
         assert (
             detail["ocr"] == answer["ocr"] and detail["crop"][0][0] == line["region_id"]
         )
+        # Explicit L3 visual crop returns TextContent + ImageContent (cropped PNG).
+        visual = await asyncio.wait_for(
+            client.call_tool(
+                "pixen_region",
+                {
+                    "image_id": answer["image_id"],
+                    "region_id": line["region_id"],
+                    "include_image": True,
+                },
+            ),
+            45,
+        )
+        assert not visual.isError and len(visual.content) == 2
+        assert visual.content[0].type == "text" and visual.content[1].type == "image"
+        assert visual.content[1].mimeType == "image/png"
+        vmeta = json.loads(visual.content[0].text)
+        png_bytes = base64.b64decode(visual.content[1].data)
+        with Image.open(io.BytesIO(png_bytes)) as cropped:
+            assert list(cropped.size) == vmeta["crop_size"]
+            assert cropped.width < 1130 and cropped.height < 590
+
+        # Arbitrary bbox query works and out-of-bounds bbox returns REGION_NOT_FOUND.
+        bbox_res = await compact(
+            "pixen_region",
+            {
+                "image_id": answer["image_id"],
+                "bbox": line["bbox"],
+                "reread": True,
+            },
+        )
+        assert bbox_res["crop"][0][2] == detail["crop"][0][2]
+        await check(
+            client,
+            "region",
+            {"image_id": answer["image_id"], "bbox": [0, 0, 5000, 5000]},
+            "REGION_NOT_FOUND",
+        )
         await check(client, "region", ids, "IMAGE_EXPIRED")
-        print("compact extract + reread and session isolation: OK")
+        print("compact extract + reread + L3 crop + bbox and session isolation: OK")
+
+    # Multi-directory --allow-dir supports reading from both roots while blocking outside files.
+    multi_params = params.model_copy(
+        update={
+            "args": [
+                "-m",
+                "pixen.cli",
+                "mcp",
+                "--allow-dir",
+                str(ROOT),
+                "--allow-dir",
+                str(FIXTURES),
+                "--compact",
+            ]
+        }
+    )
+    async with (
+        stdio_client(multi_params) as streams,
+        ClientSession(*streams) as client,
+    ):
+        await client.initialize()
+        r1 = await asyncio.wait_for(
+            client.call_tool(
+                "pixen_extract",
+                {"path": "terminal.png", "question": "What error and port?"},
+            ),
+            45,
+        )
+        r2 = await asyncio.wait_for(
+            client.call_tool(
+                "pixen_extract",
+                {"path": "editor-00.png", "question": "What is the timeout?"},
+            ),
+            45,
+        )
+        assert not r1.isError and "4173" in r1.content[0].text
+        assert not r2.isError and "1000" in r2.content[0].text
+        await check(
+            client, "extract", {"path": str(ROOT.parent / "logo.svg")}, "PATH_DENIED"
+        )
+        print("multi-dir allowlist and natural phrasing: OK")
     assert not list(Path(home).iterdir())
     print("restart invalidates IDs; no cache files: OK")
 

@@ -39,30 +39,32 @@ $p = ".\.venv\Scripts\pixen.exe"
 & $p extract ./examples/terminal.png --question "What error and port?" --budget 500
 & $p extract ./examples/terminal.png --question "阻塞错误和端口是什么？" --compact
 & $p extract ./examples/terminal.png --json
-& $p extract ./examples/terminal.png --region r08 --reread --json
+& $p extract ./examples/terminal.png --region r08 --reread --save-crop ./r08.png --compact
+& $p extract ./examples/terminal.png --bbox 49,487,745,514 --reread --compact
+& $p extract --clipboard --question "阻塞错误和端口是什么？" --compact
 ```
 
-省略问题可列出区域。CLI 每次重新读文件，图片或 OCR 配置变化后请重新确认区域 ID。对[两个保存按钮](./examples/settings.png)提问「网络设置中的保存在哪里？」可按标题定位。没有文字说明时，问哪个按钮被禁用，或询问[被截断的完整 ID](./examples/clipped.png)，应返回 `unknown`。
+省略问题可列出区域。CLI 每次重新读文件，图片或 OCR 配置变化后请重新确认区域 ID。支持中英日自然问法匹配 camelCase/snake_case 标识符、堆栈文件行号、退出码、横向键值表及通用分区定位。对[两个保存按钮](./examples/settings.png)提问「网络设置中的保存在哪里？」可按标题定位；当指定分区不存在、纯视觉禁用状态无文字依据、或询问[被截断的完整 ID](./examples/clipped.png) 时，均返回 `unknown`。
 
 ## 连接 MCP 客户端
 
-修改[示例配置](./examples/mcp.json)中的两个绝对路径，只授权要分析的图片目录。相对路径以该目录为起点。
+修改[示例配置](./examples/mcp.json)中的路径，只授权要分析的图片目录（可重复传入多个 `--allow-dir`）。相对路径以允许目录为起点。
 
 ```json
 {
   "mcpServers": {
     "pixen": {
       "command": "D:/code/pixen/.venv/Scripts/pixen.exe",
-      "args": ["mcp", "--allow-dir", "D:/code/pixen/examples"]
+      "args": ["mcp", "--allow-dir", "D:/code/pixen/examples", "--compact"]
     }
   }
 }
 ```
 
 - `pixen_extract(path, question?, budget_tokens=500)`：提取相关证据；无问题则返回索引和会话内的 `image_id`。
-- `pixen_region(image_id, region_id, reread=false, budget_tokens=500)`：回查区域。仅在证据不足时启用一次局部重读，之后复用该次结果，不循环重试。
+- `pixen_region(image_id, region_id?, bbox?, reread=false, include_image=false, budget_tokens=500)`：按 `region_id` 或 `[x1,y1,x2,y2]` `bbox` 回查区域。证据不足时启用 `reread=true` 做一次局部重读；仅当 OCR 仍看不清或需核对纯视觉状态时再显式传入 `include_image=true` 返回该区域的紧裁剪 PNG。
 
-v0.3 替代旧四工具和跨进程 ID 命令。CLI 与 MCP 共用一套结果对象。MCP 每次只发一个紧凑 JSON 文本块，不重复发送结构化内容，不发图片。
+v0.3 替代旧四工具和跨进程 ID 命令。CLI 与 MCP 共用一套结果对象。默认（`include_image=false`）MCP 每次只发一个紧凑 JSON 文本块，不重复发送结构化内容、不发像素；仅在显式请求时附带对应区域的 PNG 裁剪图。
 
 ## 怎样理解结果
 
@@ -85,11 +87,13 @@ Windows 上使用 MCPorter 0.18.0 在同一会话中完成两次工具调用。�
 
 按本地 `o200k_base` 分词，完整 OCR、默认 JSON、紧凑 JSON 的载荷中位数分别为 **67.5、86、50** 个 token。逐题比较后，紧凑格式相对完整 OCR 的节省率中位数为 **31.58%**。短设置页反而多用 93.5%，不需要坐标时可只复制匹配文本。不含提示词、工具定义或图片，也不是 API 账单。[逐题报告](./benchmarks/compact-report.json)
 
+在[泛化测试集](./benchmarks/generalization-report.json)（41 道题，覆盖自然中英文问法、堆栈、通用多分区、横向键值表与不可答题防瞎猜）中，**35/35** 可答题命中，**6/6** 无依据题返回 `unknown`；显式 L3 区域原图裁剪相对整图减少 **95.18%–99.24%** 像素面积。仓库另附 [run_model_eval.py](./benchmarks/run_model_eval.py)，可直接对接本机 Ollama 或 OpenAI 兼容视觉接口跑三臂（原图 / 完整 OCR / Pixen）真实模型对比并交给 `evaluate.py --score` 评分。
+
 ## 可选桌面预览
 
-[Windows 工作台](./docs/workbench.png)采用 Tauri 2、React、TypeScript 和 shadcn/ui。桌面历史独立保存在 SQLite，默认保留 24 小时、上限 512 MiB；可选本地 Ollama 增强。MCP 无权读取桌面历史。首次使用默认英文，在 **Settings → Language** 切换并记住英文、简体中文或日语。
+[Windows 工作台](./docs/workbench.png)采用 Tauri 2、React、TypeScript 和 shadcn/ui。桌面历史独立保存在 SQLite，默认保留 24 小时、上限 512 MiB；可选本地 Ollama 增强。MCP 无权读取桌面历史。首次使用默认英文，在 **Settings → Language** 切换并记住英文、简体中文或日语，在 **Settings → MCP 连接** 中可开关 `--compact` 紧凑输出参数。
 
-导入截图后打开 **证据**，输入问题并按回车。点击结果可在原图定位，**复制证据** 会保留坐标和状态。证据完整时也可 **仅复制匹配文本**。两种复制都遵循遮盖设置，请在分享前检查。桌面区域 ID 只对应本机历史，不能跨到 MCP 会话使用。
+导入截图后打开 **证据**，输入问题并按回车。点击结果可在原图定位，点击行右侧的 **局部重读** 可对单个区域执行裁剪重识别并就地核对裁剪原图与读数冲突。**复制证据** 会保留坐标和状态，证据完整时也可 **仅复制匹配文本**。两种复制都遵循遮盖设置，请在分享前检查。桌面区域 ID 只对应本机历史，不能跨到 MCP 会话使用。
 
 点击示例或拖入截图，按 **Ctrl + F** 查找原文，点击结果即可在图中定位。复制按钮会随标签切换，分别复制 Markdown 摘要、原文、区域数据或完整 JSON。敏感字段遮盖仅适用于摘要。
 

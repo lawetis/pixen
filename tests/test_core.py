@@ -275,3 +275,49 @@ def test_desktop_evidence_preserves_local_ids_and_masks_before_budget(
         assert engine.store.get(key).regions[-1].text == "me@example.com"
         engine.store.delete(key)
         assert c.post(path, json={}).json()["code"] == "IMAGE_EXPIRED"
+
+
+def test_desktop_evidence_reread_crop_and_compact_mcp(engine, key, monkeypatch):
+    from pixen import desktop as desktop_mod
+
+    calls = []
+
+    def fake_scan(raw_bytes, box=None):
+        calls.append(box)
+        return (box, "Error: 5174 端口冲突", 0.96)
+
+    monkeypatch.setattr(desktop_mod, "scan", fake_scan)
+    with TestClient(create_app("random", engine)) as c:
+        assert c.post("/evidence/" + key + "/reread", json={"region_id": "r2"}).status_code == 401
+        assert c.get("/evidence/" + key + "/crop?region_id=r2").status_code == 401
+        c.headers["authorization"] = "Bearer random"
+
+        first = c.post("/evidence/" + key + "/reread", json={"region_id": "r2"}).json()
+        second = c.post("/evidence/" + key + "/reread", json={"region_id": "r2"}).json()
+        assert first == second
+        assert len(calls) == 1
+        assert first["status"] == "partial"
+        assert "conflicting_readings" in first["unknowns"]
+        assert first["crop"] == [["r2", [0, 20, 180, 39], "Error: 5174 端口冲突"]]
+
+        assert (
+            c.post("/evidence/" + key + "/reread", json={"region_id": "r99"}).json()["code"]
+            == "REGION_NOT_FOUND"
+        )
+
+        crop_res = c.get("/evidence/" + key + "/crop?region_id=r2")
+        assert crop_res.status_code == 200
+        assert crop_res.headers["content-type"] == "image/png"
+        assert crop_res.headers["x-content-type-options"] == "nosniff"
+        with Image.open(io.BytesIO(crop_res.content)) as cropped:
+            assert cropped.width > 0 and cropped.height > 0
+
+        # Compact MCP setting defaults to True and can be persisted via /settings.
+        status = c.get("/status").json()
+        assert status["config"]["compact_mcp"] is True
+        updated = {**status["config"], "compact_mcp": False}
+        assert c.put("/settings", json=updated).json()["compact_mcp"] is False
+        assert c.get("/status").json()["config"]["compact_mcp"] is False
+
+        assert c.delete("/history/" + key).is_success
+        assert c.get("/evidence/" + key + "/crop?region_id=r2").json()["code"] == "IMAGE_EXPIRED"

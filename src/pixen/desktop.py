@@ -7,6 +7,7 @@ import secrets
 import socket
 import sys
 import threading
+from collections import OrderedDict
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
@@ -21,8 +22,9 @@ from starlette.concurrency import run_in_threadpool
 
 from . import engines
 from .core import Pixen, doctor
+from .ocr import scan
 from .rank import select
-from .regions import arrange
+from .regions import arrange, visual_crop
 from .render import render_evidence
 from .schemas import BBox, Config, Error
 
@@ -49,10 +51,17 @@ class EvidenceQuery(BaseModel):
     budget_tokens: int = Field(default=500, ge=128, le=2000)
 
 
+class EvidenceReread(BaseModel):
+    region_id: str = Field(min_length=1, max_length=64)
+    budget_tokens: int = Field(default=500, ge=128, le=2000)
+
+
 def create_app(secret, engine=None):
     pix = engine or Pixen()
     store = pix.store
     tasks = {}
+    crops: OrderedDict[tuple[str, str], object] = OrderedDict()
+    crops_lock = threading.Lock()
 
     @asynccontextmanager
     async def lifespan(_):
@@ -126,11 +135,16 @@ def create_app(secret, engine=None):
     @app.delete("/history")
     def clear():
         store.delete()
+        with crops_lock:
+            crops.clear()
         return True
 
     @app.delete("/history/{key}")
     def delete(key: str):
         store.delete(key)
+        with crops_lock:
+            for item in [k for k in crops if k[0] == key]:
+                crops.pop(item, None)
         return True
 
     @app.get("/image/{key}")
@@ -164,6 +178,52 @@ def create_app(secret, engine=None):
             query.budget_tokens,
             compact=True,
             redact=store.config().mask,
+        )
+
+    @app.post("/evidence/{key}/reread")
+    def evidence_reread(key: str, query: EvidenceReread):
+        doc = store.get(key)
+        lines = arrange(doc.regions, doc.size, keep_ids=True)
+        line = next((r for r in lines if r.region_id == query.region_id), None)
+        if line is None:
+            raise Error("REGION_NOT_FOUND", "区域不存在")
+        cache_key = (key, query.region_id)
+        with crops_lock:
+            cached = cache_key in crops
+            reading = crops.get(cache_key)
+            if cached:
+                crops.move_to_end(cache_key)
+        if not cached:
+            raw = store.get(key, field="original")
+            reading = scan(raw, line.bbox)
+            with crops_lock:
+                crops[cache_key] = reading
+                crops.move_to_end(cache_key)
+                while len(crops) > 64:
+                    crops.popitem(last=False)
+        return render_evidence(
+            key,
+            [line],
+            [],
+            query.budget_tokens,
+            reread=True,
+            crop=reading,
+            compact=True,
+            redact=store.config().mask,
+        )
+
+    @app.get("/evidence/{key}/crop")
+    def evidence_crop(key: str, region_id: str = QueryParam(..., min_length=1, max_length=64)):
+        doc = store.get(key)
+        target = next((r for r in doc.regions if r.id == region_id), None)
+        if target is None:
+            raise Error("REGION_NOT_FOUND", "区域不存在")
+        image = engines.decode(store.get(key, field="original"))
+        tile, _ = visual_crop(image, target.bbox)
+        return Response(
+            engines.encode(tile, "PNG"),
+            media_type="image/png",
+            headers={"X-Content-Type-Options": "nosniff"},
         )
 
     @app.post("/context/{key}")
